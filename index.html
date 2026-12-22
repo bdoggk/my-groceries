@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Groceries</title>
+<meta name="claude:search" content="A phone grocery list app. You add items to a shopping list, see which aisle each item is in at your chosen stores, and get suggestions from the items you buy often. Green, app-like screens with tabs for the list, finding items, usual items and settings.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Groceries">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d5c38">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/*
+VOICE: warm, plain, big and calm; written for someone who just wants to find the peanut butter.
+IDEA: the hanging aisle sign above a supermarket aisle.
+PICTURE: the answer drawn as a big green aisle sign with its number.
+COLOUR and TYPE: grocery green field, white cards, tomato-red accent; Atkinson Hyperlegible throughout.
+LAYOUT: one column, header band, content, bottom tab bar like an iPhone app.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f6f2,#0f1712);--card:light-dark(#ffffff,#18231c);--ink:light-dark(#16221a,#eef3ef);
+--soft:light-dark(#5a6b60,#a9b8ad);--line:light-dark(#dbe4dc,#2a3a30);--green:#1d5c38;--green2:light-dark(#e3efe6,#203a2a);
+--red:#d8432a;--sign:#0f4a2b;--gold:#ffd34d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:18px/1.45 "Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{background:var(--green);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) 18px 16px;position:sticky;top:0;z-index:5}
+header .row{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:640px;margin:0 auto}
+header h1{margin:0;font-size:26px;line-height:1.1}
+.storebtn{background:rgba(255,255,255,.16);border:0;border-radius:999px;padding:8px 14px;color:#fff;font-size:16px;min-height:44px;display:flex;align-items:center;gap:6px;max-width:58%}
+.storebtn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{max-width:640px;margin:0 auto;padding:16px 14px calc(110px + env(safe-area-inset-bottom))}
+h2{font-size:21px;margin:22px 4px 10px}
+.muted{color:var(--soft)}
+.small{font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.field{display:flex;gap:8px}
+select,input[type=text],input[type=search]{width:100%;font-size:19px;padding:14px 16px;border-radius:14px;border:2px solid var(--line);background:var(--card);min-height:54px}
+input:focus{border-color:var(--green);outline:none}
+.btn{border:0;border-radius:14px;min-height:50px;padding:10px 18px;font-weight:700;font-size:18px;background:var(--green);color:#fff}
+.btn.alt{background:var(--green2);color:var(--ink)}
+.btn.red{background:var(--red);color:#fff}
+.btn.ghost{background:transparent;border:2px solid var(--line);color:var(--ink)}
+.btn.wide{width:100%}
+.look{display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:10px;text-align:center}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.btns .btn{flex:1 1 140px}
+/* list */
+.group{margin-top:16px}
+.ghead{display:flex;align-items:baseline;gap:8px;margin:0 6px 6px;font-weight:700;font-size:16px;color:var(--green)}
+:root[data-theme=dark] .ghead{color:#8fd1a6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .ghead{color:#8fd1a6}}
+.ghead small{font-weight:400;color:var(--soft)}
+.items{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.it{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);min-height:60px;padding:4px 6px 4px 4px}
+.it:first-child{border-top:0}
+.chk{width:52px;height:52px;border:0;background:none;display:grid;place-items:center;flex:none}
+.chk i{width:30px;height:30px;border:2.5px solid var(--soft);border-radius:9px;display:grid;place-items:center}
+.it.done .chk i{background:var(--green);border-color:var(--green)}
+.it.done .chk i::after{content:"";width:9px;height:16px;border:solid #fff;border-width:0 3.5px 3.5px 0;transform:translateY(-2px) rotate(45deg)}
+.it .nm{flex:1;text-align:left;background:none;border:0;padding:8px 2px;font-size:19px}
+.it.done .nm{text-decoration:line-through;color:var(--soft)}
+.qty{font-size:15px;color:var(--soft);margin-left:4px}
+.x{width:44px;height:44px;border:0;background:none;color:var(--soft);font-size:26px;line-height:1;flex:none}
+/* chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:44px;font-size:17px;display:inline-flex;align-items:center;gap:6px}
+.chip b{color:var(--green);font-size:20px;line-height:1}
+.chip.on{border-color:var(--green);background:var(--green2)}
+/* results */
+.res{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--card);border:0;border-top:1px solid var(--line);padding:12px 14px;min-height:60px}
+.res:first-child{border-top:0}
+.res .nm{flex:1;font-size:19px}
+.pill{font-size:14px;border-radius:999px;padding:4px 10px;background:var(--green2);white-space:nowrap}
+.pill.guess{background:transparent;border:1.5px dashed var(--soft);color:var(--soft)}
+/* aisle sign */
+.sign{position:relative;margin:8px auto 4px;width:min(100%,330px);padding-top:26px}
+.sign::before,.sign::after{content:"";position:absolute;top:0;width:3px;height:30px;background:var(--soft);opacity:.6}
+.sign::before{left:24%}.sign::after{right:24%}
+.board{background:var(--sign);color:#fff;border-radius:18px;padding:16px 18px 18px;text-align:center;box-shadow:0 10px 0 -2px rgba(0,0,0,.18),inset 0 2px 0 rgba(255,255,255,.18);border:3px solid #fff;outline:2px solid var(--sign)}
+.board .k{font-size:15px;letter-spacing:.06em;opacity:.85}
+.board .v{font-size:clamp(46px,16vw,84px);font-weight:700;line-height:1.02;color:var(--gold);overflow-wrap:anywhere}
+.board .v.word{font-size:clamp(32px,10vw,48px)}
+.board .n{font-size:17px;margin-top:4px}
+.board.unk{background:var(--card);color:var(--ink);border:3px dashed var(--soft);outline:0;box-shadow:none}
+.board.unk .v{color:var(--soft)}
+.iname{font-size:30px;font-weight:700;text-align:center;margin:6px 0 0;line-height:1.15}
+.note{background:var(--green2);border-radius:14px;padding:12px 14px;margin-top:12px;font-size:17px}
+/* tabs */
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));display:flex;justify-content:center;z-index:6}
+nav .in{display:flex;max-width:640px;width:100%}
+nav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;min-height:58px;font-size:14px;color:var(--soft);position:relative}
+nav button svg{width:28px;height:28px}
+nav button.on{color:var(--green);font-weight:700}
+:root[data-theme=dark] nav button.on{color:#8fd1a6}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) nav button.on{color:#8fd1a6}}
+.badge{position:absolute;top:2px;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:999px;font-size:12px;min-width:20px;height:20px;padding:0 6px;display:grid;place-items:center;font-weight:700}
+/* sheet */
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.veil.open{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:.4}}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}}
+.sheet h3{margin:0 0 12px;font-size:23px}
+label{display:block;font-weight:700;margin:14px 2px 6px}
+.empty{text-align:center;padding:26px 12px}
+.empty p{margin:6px 0}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#16221a;color:#fff;padding:12px 18px;border-radius:14px;font-size:17px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;display:flex;gap:14px;align-items:center}
+.toast.show{opacity:1;pointer-events:auto}
+.toast button{background:none;border:0;color:var(--gold);font-weight:700;min-height:40px}
+.steps{margin:6px 0 0;padding-left:24px}.steps li{margin:6px 0}
+textarea{width:100%;min-height:110px;font:15px/1.4 ui-monospace,monospace;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:10px}
+.stores .res{cursor:pointer}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+select{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;background-size:6px 6px;background-repeat:no-repeat;padding-right:34px}
+.err{color:var(--red);margin:10px 2px 0;min-height:1em}
+.addr{display:block;font-size:15px;color:var(--soft)}
+.sample{font-size:14px;color:var(--soft);text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<header><div class="row"><h1>My Groceries</h1><button class="storebtn" id="storeBtn" aria-label="Change store"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="storeName">My store</span></button></div></header>
+<main id="main"><p class="muted">Loading your list…</p></main>
+<nav><div class="in">
+<button data-tab="list" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L6.5 5M3.5 12l1.2 1.2L6.5 11M3.5 18l1.2 1.2 1.8-2.2"/></svg>List<span class="badge" id="badge" hidden></span></button>
+<button data-tab="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>Find</button>
+<button data-tab="usuals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/></svg>Usuals</button>
+<button data-tab="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Settings</button>
+</div></nav>
+<div class="veil" id="veil"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" hidden>Undo</button></div>
+<script>
+{
+/* ---------- built-in guide: where things usually are ---------- */
+const DEPTS={
+produce:["Produce","Fruits and vegetables, usually near the front entrance",10],
+bakery:["Bakery","Bakery counter, usually near the front",20],
+deli:["Deli","Deli counter, sliced meats and fancy cheese",30],
+meat:["Meat & Seafood","Usually along the back wall",40],
+bread:["Bread","Bread aisle",110],
+breakfast:["Cereal & Breakfast","Cereal aisle",120],
+coffee:["Coffee & Tea","Usually in or near the cereal aisle",125],
+canned:["Canned Goods & Soup","Canned food aisle",130],
+pasta:["Pasta, Rice & Beans","Pasta aisle",135],
+intl:["International","International or Mexican foods aisle",140],
+condiments:["Condiments & Sauces","Condiments aisle",145],
+baking:["Baking & Spices","Baking aisle",150],
+snacks:["Chips & Snacks","Snack aisle",160],
+candy:["Cookies & Candy","Cookie and candy aisle",165],
+drinks:["Drinks","Soda, juice and water aisle",170],
+paper:["Paper Goods","Paper towels and toilet paper aisle",200],
+cleaning:["Cleaning & Laundry","Cleaning supplies aisle",210],
+health:["Health & Beauty","Health and beauty aisles, often near the pharmacy",220],
+baby:["Baby","Baby aisle",230],
+pet:["Pet","Pet food aisle",240],
+dairy:["Dairy & Eggs","Usually along the back wall, in the coolers",300],
+frozen:["Frozen Foods","Frozen aisles, usually toward the end of the store",310]};
+const CAT={
+produce:"apples,bananas,oranges,grapes,strawberries,blueberries,raspberries,lemons,limes,avocados,tomatoes,potatoes,sweet potatoes,onions,garlic,carrots,celery,lettuce,spinach,salad mix,cucumbers,bell peppers,jalapenos,broccoli,cauliflower,mushrooms,green onions,cilantro,corn on the cob,zucchini,cabbage,watermelon,cantaloupe,pineapple,peaches,pears,mangoes,green beans,asparagus,kale,ginger",
+bakery:"donuts,muffins,birthday cake,cupcakes,french bread,croissants,dinner rolls,cookies from bakery,pie",
+deli:"lunch meat,sliced turkey,sliced ham,rotisserie chicken,potato salad,fried chicken,sliced cheese from deli",
+meat:"ground beef,chicken breast,chicken thighs,chicken wings,pork chops,bacon,sausage,hot dogs,steak,roast,ground turkey,salmon,shrimp,tilapia,ham,bratwurst",
+bread:"bread,wheat bread,hamburger buns,hot dog buns,bagels,english muffins,tortillas,pita",
+breakfast:"cereal,oatmeal,granola,pancake mix,syrup,pop tarts,breakfast bars,cream of wheat",
+coffee:"coffee,k-cups,coffee filters,tea,hot chocolate,coffee creamer powder",
+canned:"chicken noodle soup,tomato soup,cream of mushroom soup,canned corn,canned green beans,canned tomatoes,tomato sauce,tuna,canned chicken,chili,broth,canned fruit,canned beans",
+pasta:"spaghetti,pasta,macaroni,egg noodles,rice,mac and cheese,ramen,dry beans,pasta sauce,lasagna noodles,stuffing,instant potatoes",
+intl:"taco shells,taco seasoning,salsa,refried beans,enchilada sauce,soy sauce,hot sauce,tortilla chips,green chiles",
+condiments:"ketchup,mustard,mayonnaise,pickles,relish,salad dressing,ranch dressing,bbq sauce,peanut butter,jelly,honey,olive oil,vegetable oil,vinegar,worcestershire sauce,olives",
+baking:"flour,sugar,brown sugar,powdered sugar,baking soda,baking powder,vanilla extract,chocolate chips,cake mix,brownie mix,frosting,salt,pepper,cinnamon,garlic powder,spices,cooking spray,cornstarch,yeast,sprinkles",
+snacks:"chips,potato chips,pretzels,popcorn,crackers,goldfish,nuts,peanuts,trail mix,beef jerky,granola bars,fruit snacks,cheez-its",
+candy:"cookies,oreos,candy,chocolate,gum,graham crackers,marshmallows",
+drinks:"water,bottled water,soda,pop,juice,orange juice,apple juice,lemonade,gatorade,sparkling water,energy drinks,kool-aid,iced tea",
+paper:"paper towels,toilet paper,napkins,paper plates,plastic cups,tissues,aluminum foil,plastic wrap,zip bags,trash bags,plastic forks",
+cleaning:"dish soap,dishwasher pods,laundry detergent,fabric softener,dryer sheets,bleach,sponges,all purpose cleaner,windex,clorox wipes,air freshener,light bulbs,batteries",
+health:"shampoo,conditioner,body wash,soap,toothpaste,toothbrush,deodorant,lotion,razors,cotton swabs,band-aids,tylenol,ibuprofen,vitamins,allergy medicine,cough drops",
+baby:"diapers,baby wipes,baby food,formula",
+pet:"dog food,cat food,dog treats,cat litter,cat treats",
+dairy:"milk,eggs,butter,cheese,shredded cheese,cheese slices,cream cheese,sour cream,yogurt,greek yogurt,cottage cheese,coffee creamer,half and half,heavy cream,whipped cream,biscuits in a can,cinnamon rolls,orange juice carton,almond milk,string cheese,parmesan cheese,dip",
+frozen:"ice cream,frozen pizza,frozen vegetables,frozen fruit,tater tots,french fries,frozen waffles,frozen dinners,chicken nuggets,ice,popsicles,cool whip,frozen burritos,fish sticks,garlic bread,pie crust"};
+const PAIRS={
+"spaghetti":"pasta sauce,parmesan cheese,ground beef,garlic bread","pasta":"pasta sauce,parmesan cheese,garlic bread","pasta sauce":"spaghetti,parmesan cheese,ground beef",
+"lasagna noodles":"pasta sauce,ricotta,shredded cheese,ground beef","cereal":"milk,bananas","oatmeal":"brown sugar,milk,blueberries",
+"bread":"butter,peanut butter,lunch meat,cheese slices","peanut butter":"jelly,bread","jelly":"peanut butter,bread",
+"chips":"dip,salsa","potato chips":"dip","tortilla chips":"salsa,shredded cheese","salsa":"tortilla chips",
+"tortillas":"shredded cheese,salsa,sour cream,ground beef,taco seasoning","taco shells":"ground beef,taco seasoning,shredded cheese,lettuce,sour cream,salsa",
+"taco seasoning":"ground beef,taco shells,shredded cheese","hamburger buns":"ground beef,ketchup,mustard,pickles,cheese slices",
+"ground beef":"hamburger buns,cheese slices","hot dogs":"hot dog buns,ketchup,mustard,relish","hot dog buns":"hot dogs",
+"coffee":"coffee creamer,coffee filters,sugar","k-cups":"coffee creamer","eggs":"bacon,bread,butter,milk","bacon":"eggs,bread",
+"pancake mix":"syrup,butter,eggs","waffles":"syrup","frozen waffles":"syrup,butter","lettuce":"tomatoes,salad dressing,cucumbers,shredded cheese",
+"salad mix":"salad dressing,tomatoes,cucumbers","chicken breast":"rice,broccoli,bbq sauce","chicken wings":"ranch dressing,hot sauce,celery",
+"rice":"beans,chicken breast","flour":"sugar,eggs,butter,baking soda","cake mix":"frosting,eggs,vegetable oil","brownie mix":"eggs,vegetable oil",
+"ice cream":"chocolate syrup,whipped cream","potatoes":"butter,sour cream,shredded cheese","steak":"potatoes,steak sauce","salmon":"lemons,rice,asparagus",
+"cookies":"milk","oreos":"milk","chicken noodle soup":"crackers","tomato soup":"cheese slices,bread","tea":"lemons,honey","chili":"crackers,shredded cheese,sour cream",
+"toilet paper":"paper towels,tissues","paper towels":"toilet paper","dish soap":"sponges","laundry detergent":"dryer sheets,fabric softener",
+"diapers":"baby wipes","dog food":"dog treats","cat food":"cat litter,cat treats","frozen pizza":"soda","strawberries":"whipped cream",
+"bananas":"peanut butter,cereal","shampoo":"conditioner","toothpaste":"toothbrush","marshmallows":"graham crackers,chocolate","graham crackers":"marshmallows,chocolate",
+"mac and cheese":"hot dogs,milk,butter","biscuits in a can":"sausage,gravy mix","sausage":"biscuits in a can,eggs","milk":"cereal,cookies"};
+const KNOWN={};
+for(const d in CAT)for(const n of CAT[d].split(","))if(!KNOWN[key(n)])KNOWN[key(n)]={name:n,dept:d};
+
+/* ---------- helpers ---------- */
+function key(s){s=String(s).toLowerCase().trim().replace(/[^a-z0-9 &'-]/g,"").replace(/\s+/g," ");
+  if(s.length>4&&s.endsWith("ies"))s=s.slice(0,-3)+"y";else if(s.length>4&&/(ches|shes|oes)$/.test(s))s=s.slice(0,-2);else if(s.length>3&&s.endsWith("s")&&!s.endsWith("ss"))s=s.slice(0,-1);
+  return s}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c])}
+function cap(s){s=String(s);return s.charAt(0).toUpperCase()+s.slice(1)}
+const DAY=864e5,$=id=>document.getElementById(id);
+
+/* ---------- saved data: on this phone, and in her Claude account when it can ---------- */
+const SKEY="momGroceries.v1";let canSave=true;
+const SAMS={id:"sams",name:"Sam's Club",town:"Sandusky",state:"OH",zip:"44870"};
+const MAIN_STORES=[{id:"meijer-bg",name:"Meijer",town:"Bowling Green",state:"OH",zip:"43402"},{id:"walmart-tiffin",name:"Walmart",town:"Tiffin",state:"OH",zip:"44883"},{id:"walmart-bg",name:"Walmart",town:"Bowling Green",state:"OH",zip:"43402"}];
+/* Aisles looked up on Meijer's and Walmart's websites for her stores, Dec 2026 */
+const PRELOAD={"meijer-bg":[["peanut butter","B7","Section 46"],["milk","B14","Section 32"],["eggs","B14","Section 48"],["bread","B9","Section 15"],["butter","B15","Section 21"],["shredded cheese","B15","Section 35"],["coffee","B8","Section 28"],["chicken noodle soup","B10","Section 9"],["cream of mushroom soup","B10","Section 9"],["ketchup","B9","Section 27"],["spaghetti","B10","Section 6"],["pasta","B10","Section 6"],["flour","B11","Section 36"],["sugar","B11","Section 46"],["mac and cheese","B9","Section 2"],["cereal","B8","Section 15"],["oatmeal","B8","Section 41"],["syrup","B8","Section 43"],["pancake mix","B11","Section 12"],["tea","B8","Section 32"],["coffee creamer","B14","Section 22"],["tomato soup","B10","Section 11"],["canned corn","B11","Section 43"],["canned green beans","B11","Section 45"],["tuna","B9","Section 24"],["broth","B10","Section 1"],["rice","B9","Section 18"],["pasta sauce","B10","Section 18"],["egg noodles","B10","Section 10"],["taco seasoning","B10","Section 41"],["salsa","B10","Section 33"],["mustard","B9","Section 27"],["mayonnaise","B9","Section 34"],["pickles","B9","Section 43"],["ranch dressing","B9","Section 40"],["jelly","B7","Section 40"],["vegetable oil","B11","Section 25"],["brown sugar","B11","Section 44"],["vanilla extract","B11","Section 5"],["chocolate chips","B11","Section 18"],["cake mix","B11","Section 10"],["salt","B11","Section 13"],["cooking spray","B11","Section 29"],["potato chips","B6","Section 13"],["crackers","B7","Section 33"],["cookies","B7","Section 5"],["soda","B5","Section 5"],["orange juice","B14","Section 4"],["paper towels","B12","Section 39"],["toilet paper","B12","Section 2"],["aluminum foil","B12","Section 25"],["zip bags","B12","Section 31"],["trash bags","B13","Section 45"],["dish soap","B13","Section 44"],["laundry detergent","B13","Section 9"],["toothpaste","C3","Section 4"],["cream cheese","B15","Section 27"],["sour cream","B14","Section 18"],["yogurt","B15","Section 1"],["cheese slices","B15","Section 33"],["ice cream","B1","Section 45"],["frozen pizza","B3","Section 6"],["frozen vegetables","B3","Section 15"],["bacon","A20","Section 10"],["hamburger buns","B9","Section 21"],["hot dog buns","B9","Section 21"],["tortillas","B7","Section 21"],["bagels","B8","Section 38"],["granola bars","B7","Section 12"],["pop tarts","B7","Section 22"],["hot chocolate","B8","Section 30"],["k-cups","B8","Section 20"],["chili","B9","Section 20"],["canned beans","B10","Section 46"],["tomato sauce","B10","Section 34"],["instant potatoes","B11","Section 19"],["stuffing","B10","Section 26"],["ramen","B10","Section 25"],["taco shells","B10","Section 43"],["bbq sauce","B9","Section 35"],["honey","B10","Section 30"],["olive oil","B11","Section 23"],["powdered sugar","B11","Section 44"],["brownie mix","B11","Section 4"],["pretzels","B6","Section 35"],["popcorn","B6","Section 40"],["goldfish","B7","Section 27"],["graham crackers","B7","Section 17"],["marshmallows","B11","Section 32"],["gatorade","B5","Section 28"],["cottage cheese","B14","Section 16"],["dog food","E9","Section 24"],["cat food","E13","Section 23"],["dog treats","E10","Section 16"],["cat litter","E13","Section 18"],["shampoo","K9","Section 10"],["conditioner","K9","Section 10"],["body wash","C1","Section 14"],["toothbrush","C3","Section 10"],["deodorant","C2","Section 17"],["lotion","K10","Section 18"],["razors","C2","Section 4"],["band-aids","C8","Section 21"],["tylenol","C4","Section 5"],["ibuprofen","C4","Section 1"],["vitamins","C6","Section 15"],["tissues","B13","Section 35"],["napkins","B12","Section 21"],["paper plates","B12","Section 11"],["dishwasher pods","B13","Section 40"],["fabric softener","B13","Section 4"],["bleach","B13","Section 28"],["clorox wipes","B14","Section 1"]],"walmart-tiffin":[["peanut butter","A12",""],["milk","A33",""],["eggs","A34",""],["bread","A13",""],["butter","A34",""],["shredded cheese","A35",""],["coffee","A12",""],["chicken noodle soup","A7",""],["cream of mushroom soup","A7",""],["ketchup","A3",""],["spaghetti","A4",""],["pasta","A4",""],["flour","A8",""],["sugar","A8",""],["mac and cheese","A6",""],["cereal","A11",""],["oatmeal","A10",""],["syrup","A9",""],["pancake mix","A8",""],["tea","A12",""],["coffee creamer","A33",""],["tomato soup","A7",""],["canned corn","A6",""],["canned green beans","A6",""],["tuna","A4",""],["broth","A7",""],["rice","A5",""],["pasta sauce","A4",""],["egg noodles","A4",""],["taco seasoning","A5",""],["salsa","A5",""],["mustard","A3",""],["mayonnaise","A3",""],["pickles","A3",""],["ranch dressing","A3",""],["jelly","A12",""],["vegetable oil","A8",""],["brown sugar","A8",""],["vanilla extract","A9",""],["chocolate chips","A9",""],["cake mix","A9",""],["salt","A9",""],["cooking spray","A8",""],["potato chips","A21",""],["crackers","A20",""],["cookies","A20",""],["soda","A24",""],["bottled water","A23",""],["orange juice","A33",""],["paper towels","A18",""],["toilet paper","A19",""],["aluminum foil","A17",""],["zip bags","A17",""],["trash bags","A17",""],["dish soap","A15",""],["laundry detergent","A14",""],["toothpaste","G12",""],["cream cheese","A34",""],["sour cream","A33",""],["yogurt","A33",""],["cheese slices","A35",""],["ice cream","A28",""],["frozen pizza","A29",""],["frozen vegetables","A30",""],["bacon","A34",""],["hamburger buns","A13",""],["hot dog buns","A13",""],["tortillas","A5",""],["bagels","A13",""],["granola bars","A10",""],["pop tarts","A10",""],["hot chocolate","A12",""],["k-cups","A12",""],["chili","A7",""],["canned beans","A5",""],["tomato sauce","A4",""],["instant potatoes","A7",""],["stuffing","A7",""],["ramen","A7",""],["taco shells","A5",""],["bbq sauce","A3",""],["honey","A12",""],["olive oil","A8",""],["powdered sugar","A8",""],["brownie mix","A9",""],["pretzels","A21",""],["popcorn","A21",""],["goldfish","A20",""],["graham crackers","A20",""],["marshmallows","A9",""],["gatorade","A23",""],["cottage cheese","A33",""],["half and half","A33",""],["dog food","G33",""],["cat food","G24",""],["dog treats","G30",""],["cat litter","G35",""],["shampoo","G17",""],["conditioner","G17",""],["body wash","G15",""],["toothbrush","G13",""],["deodorant","G12",""],["lotion","G14",""],["razors","G11",""],["band-aids","G6",""],["tylenol","G1",""],["ibuprofen","G1",""],["vitamins","G9",""],["tissues","A18",""],["napkins","A17",""],["paper plates","A17",""],["dishwasher pods","A15",""],["fabric softener","A15",""],["bleach","A14",""],["clorox wipes","A16",""]],"walmart-bg":[["peanut butter","A13",""],["milk","A33",""],["eggs","A34",""],["bread","A12",""],["butter","A34",""],["shredded cheese","A35",""],["coffee","A13",""],["chicken noodle soup","A6",""],["cream of mushroom soup","A6",""],["ketchup","A3",""],["spaghetti","A4",""],["pasta","A4",""],["flour","A8",""],["sugar","A8",""],["mac and cheese","A5",""],["cereal","A10",""],["oatmeal","A11",""],["syrup","A11",""],["pancake mix","A8",""],["tea","A13",""],["coffee creamer","A33",""],["tomato soup","A6",""],["canned corn","A5",""],["canned green beans","A5",""],["tuna","A7",""],["broth","A6",""],["rice","A7",""],["pasta sauce","A4",""],["egg noodles","A4",""],["taco seasoning","A7",""],["salsa","A7",""],["mustard","A3",""],["mayonnaise","A3",""],["pickles","A3",""],["ranch dressing","A3",""],["jelly","A13",""],["vegetable oil","A8",""],["brown sugar","A8",""],["vanilla extract","A9",""],["chocolate chips","A9",""],["cake mix","A9",""],["salt","A9",""],["cooking spray","A8",""],["potato chips","A14",""],["crackers","A16",""],["cookies","A16",""],["soda","A19",""],["bottled water","A18",""],["orange juice","A33",""],["paper towels","A22",""],["toilet paper","A21",""],["aluminum foil","A11",""],["zip bags","A20",""],["trash bags","A20",""],["dish soap","A24",""],["laundry detergent","A25",""],["toothpaste","G14",""],["cream cheese","A34",""],["sour cream","A33",""],["yogurt","A33",""],["cheese slices","A35",""],["ice cream","A28",""],["frozen pizza","A29",""],["frozen vegetables","A30",""],["bacon","A35",""],["hamburger buns","A12",""],["hot dog buns","A12",""],["tortillas","A7",""],["bagels","A12",""],["granola bars","A11",""],["pop tarts","A11",""],["hot chocolate","A13",""],["k-cups","A13",""],["chili","A6",""],["canned beans","A4",""],["tomato sauce","A4",""],["instant potatoes","A3",""],["stuffing","A3",""],["ramen","A6",""],["taco shells","A7",""],["bbq sauce","A3",""],["honey","A13",""],["olive oil","A8",""],["powdered sugar","A8",""],["brownie mix","A9",""],["pretzels","A14",""],["popcorn","A14",""],["goldfish","A16",""],["graham crackers","A16",""],["marshmallows","A9",""],["gatorade","A27",""],["cottage cheese","A33",""],["half and half","A33",""],["dog food","J2",""],["cat food","J9",""],["dog treats","J1",""],["cat litter","J24",""],["shampoo","G23",""],["conditioner","G23",""],["body wash","G18",""],["toothbrush","G15",""],["deodorant","G20",""],["lotion","G18",""],["razors","G19",""],["band-aids","G13",""],["tylenol","G4",""],["ibuprofen","G4",""],["vitamins","G13",""],["tissues","A22",""],["napkins","A20",""],["paper plates","A20",""],["dishwasher pods","A24",""],["fabric softener","A25",""],["bleach","A24",""]],"sams":[["peanut butter","F10",""],["milk","H4",""],["eggs","H1",""],["bread","K4",""],["butter","H2",""],["shredded cheese","M3",""],["coffee","F11",""],["chicken noodle soup","F5",""],["cream of mushroom soup","F5",""],["ketchup","F4",""],["spaghetti","F6",""],["pasta","F6",""],["sugar","F2",""],["mac and cheese","F6",""],["cereal","F9",""],["oatmeal","F9",""],["syrup","F9",""],["pancake mix","F9",""],["coffee creamer","H4",""],["tomato soup","F5",""],["canned corn","F5",""],["canned green beans","F7",""],["tuna","F5",""],["broth","F1",""],["pasta sauce","F6",""],["taco seasoning","F1",""],["salsa","J7",""],["mustard","F4",""],["mayonnaise","F4",""],["pickles","J8",""],["ranch dressing","J7",""],["jelly","F10",""],["vegetable oil","F2",""],["brown sugar","F2",""],["chocolate chips","A1",""],["cake mix","F9",""],["salt","F1",""],["cooking spray","F2",""],["potato chips","C8",""],["crackers","C10",""],["cookies","C11",""],["soda","F12",""],["bottled water","F10",""],["orange juice","M2",""],["toilet paper","F23",""],["aluminum foil","F21",""],["zip bags","F22",""],["trash bags","F20",""],["dish soap","B14",""],["laundry detergent","B12",""],["toothpaste","E4",""],["cream cheese","M2",""],["sour cream","H2",""],["yogurt","M1",""],["cheese slices","M3",""],["ice cream","M10",""],["frozen pizza","M8",""],["frozen vegetables","M6",""],["bacon","M2",""],["hamburger buns","K2",""],["hot dog buns","K4",""],["tortillas","K5",""],["bagels","K2",""],["granola bars","F8",""],["pop tarts","F8",""],["hot chocolate","A1",""],["k-cups","F11",""],["canned beans","F5",""],["tomato sauce","F3",""],["instant potatoes","F3",""],["stuffing","F5",""],["ramen","F5",""],["bbq sauce","F4",""],["olive oil","F2",""],["powdered sugar","F2",""],["brownie mix","A1",""],["pretzels","C5",""],["popcorn","C6",""],["goldfish","C10",""],["graham crackers","C9",""],["gatorade","F18",""],["cottage cheese","M1",""],["half and half","H2",""],["dog food","B11",""],["cat food","B10",""],["dog treats","B10",""],["shampoo","E6",""],["conditioner","E6",""],["body wash","E4",""],["toothbrush","E4",""],["deodorant","E5",""],["lotion","E6",""],["razors","E5",""],["band-aids","E3",""],["tylenol","E3",""],["ibuprofen","E3",""],["vitamins","E3",""],["tissues","F24",""],["napkins","F22",""],["paper plates","F21",""],["dishwasher pods","B14",""],["fabric softener","B13",""],["bleach","B13",""],["clorox wipes","B12",""],["chili","F6",""]]};
+function preload(d){d.aisles=d.aisles||{};for(const sid in PRELOAD){const m=d.aisles[sid]=d.aisles[sid]||{};
+  for(const [n,a,sec] of PRELOAD[sid]){const k=key(n);if(!m[k])m[k]={aisle:a,note:(sec?sec+" · ":"")+"from the store's website"}}}}
+const fresh=()=>{const d={stores:MAIN_STORES.map(x=>Object.assign({},x)).concat([Object.assign({},SAMS)]),storeId:"meijer-bg",seeded:true,seed2:true,items:{},aisles:{},list:[],searches:[],asked:true};preload(d);return d};
+let S=fresh();
+function adopt(d){if(!d.seeded){d.seeded=true;if(!(d.stores||[]).some(x=>x.id==="sams"))(d.stores=d.stores||[]).push(Object.assign({},SAMS))}
+  if(!d.seed2){d.seed2=true;d.stores=d.stores||[];const add=MAIN_STORES.filter(x=>!d.stores.some(y=>y.id===x.id||(y.name.toLowerCase()===x.name.toLowerCase()&&y.zip===x.zip)));d.stores=add.map(x=>Object.assign({},x)).concat(d.stores);if(d.storeId==="sams"||!d.storeId)d.storeId="meijer-bg";d.asked=true}
+  preload(d);return Object.assign(fresh(),d)}
+try{const raw=localStorage.getItem(SKEY);if(raw)S=adopt(JSON.parse(raw))}catch(e){canSave=false}
+/* ---------- also kept in her Claude account, because iPhones forget page storage when the app closes ---------- */
+let cloud=null,cloudState="waiting",dirty=false,cTimer=null,cBusy=false,cAgain=false;
+const WEB=/from the store's website$/;
+function slim(){const c=JSON.parse(JSON.stringify(S));for(const sid in c.aisles||{}){const m=c.aisles[sid];for(const k in m)if(WEB.test((m[k]&&m[k].note)||""))delete m[k]}return c}
+function hasStuff(x){return !!(x&&((x.list&&x.list.length)||Object.keys(x.items||{}).length))}
+function cloudSave(){if(!cloud||cloudState!=="on")return;clearTimeout(cTimer);cTimer=setTimeout(push,700)}
+async function push(){if(cBusy){cAgain=true;return}cBusy=true;
+  try{await cloud.set({v:1,state:JSON.stringify(slim()),at:Date.now()})}
+  catch(e){cloudState="refused";render()}
+  finally{cBusy=false;if(cAgain&&cloudState==="on"){cAgain=false;push()}}}
+/* changes she made before her saved list arrived go on top of it */
+function merge(D,L){for(const k in L.items||{})if(!D.items[k])D.items[k]=L.items[k];
+  for(const x of L.list||[])if(!D.list.some(y=>y.key===x.key))D.list.push(x);
+  for(const sid in L.aisles||{}){const m=D.aisles[sid]=D.aisles[sid]||{};for(const k in L.aisles[sid]){const a=L.aisles[sid][k];if(a&&!WEB.test(a.note||"")&&(!m[k]||WEB.test(m[k].note||"")))m[k]=a}}
+  for(const st of L.stores||[])if(!D.stores.some(y=>y.id===st.id))D.stores.push(st);
+  return D}
+async function connect(){
+  const off=()=>{if(cloudState==="waiting"){cloudState="off";render()}};
+  /* on its own website (not inside Claude's page) the phone keeps what the app saves, so no account is needed */
+  let own=false;try{own=window.top===window.self}catch(e){}
+  if(own){cloudState=canSave?"local":"off";render();return}
+  try{const c=window.claude;if(!c||!c.use)return off();
+    const [db,user]=await Promise.all([c.use("db"),c.use("user")]);if(!db||!user)return off();
+    const id=await user.id();if(!id)return off();
+    const ref=db.doc("data/users/"+id+"/main");let snap=null;
+    for(let i=0;i<4;i++){snap=await Promise.race([ref.get(),new Promise((_,no)=>setTimeout(()=>no(new Error("slow")),10000))]);
+      if(snap.exists||!(snap.metadata&&snap.metadata.fromCache))break;await new Promise(r=>setTimeout(r,1500))}
+    if(!snap.exists&&snap.metadata&&snap.metadata.fromCache)return off();
+    cloud=ref;cloudState="on";
+    if(snap.exists){const v=snap.data();let D=null;try{D=adopt(JSON.parse(v.state))}catch(e){}
+      if(D){const mine=dirty;S=dirty?merge(D,S):D;try{canSave&&localStorage.setItem(SKEY,JSON.stringify(S))}catch(e){}if(mine)cloudSave()}}
+    else if(hasStuff(S))cloudSave();
+    render()}
+  catch(e){off()}}
+function save(){dirty=true;cloudSave();if(!canSave)return;try{localStorage.setItem(SKEY,JSON.stringify(S))}catch(e){canSave=false}}
+
+function info(k){const mine=S.items[k],base=KNOWN[k];
+  return {key:k,name:(mine&&mine.name)||(base&&base.name)||k,dept:(mine&&mine.dept)||(base&&base.dept)||null}}
+function touch(name){const k=key(name);if(!k)return k;const i=info(k);
+  if(!S.items[k])S.items[k]={name:cap(i.name),dept:i.dept,buys:[],searches:0};return k}
+const STATES="AL,AK,AZ,AR,CA,CO,CT,DE,DC,FL,GA,HI,ID,IL,IN,IA,KS,KY,LA,ME,MD,MA,MI,MN,MS,MO,MT,NE,NV,NH,NJ,NM,NY,NC,ND,OH,OK,OR,PA,RI,SC,SD,TN,TX,UT,VT,VA,WA,WV,WI,WY".split(",");
+function addr(s){return [s.town,[s.state,s.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")}
+function sname(s){return s.name+(s.town?" · "+s.town:"")}
+const LOOKS=[{re:/sam'?s/i,label:"Sam’s Club",url:q=>"https://www.samsclub.com/s/"+encodeURIComponent(q)},
+  {re:/wal-?mart/i,label:"Walmart",url:q=>"https://www.walmart.com/search?q="+encodeURIComponent(q)},
+  {re:/meijer/i,label:"Meijer",url:q=>"https://www.meijer.com/shopping/search/"+encodeURIComponent(q)}];
+function look(st){return LOOKS.find(l=>l.re.test(st.name))}
+function store(){return S.stores.find(s=>s.id===S.storeId)||S.stores[0]}
+function aisleOf(k){const a=(S.aisles[S.storeId]||{})[k];return a&&a.aisle?a:null}
+function where(k){const a=aisleOf(k);if(a)return {known:true,label:/^([a-z]\s?)?\d+[a-z]?$/i.test(a.aisle)?"Aisle "+a.aisle.toUpperCase().replace(/\s/,""):a.aisle,aisle:a.aisle,note:a.note||""};
+  const d=info(k).dept;if(d)return {known:false,label:DEPTS[d][0],hint:DEPTS[d][1]};return {known:false,label:"Not sure where yet",hint:"",none:true}}
+function order(k){const a=aisleOf(k);if(a){const n=parseFloat(a.aisle);if(!isNaN(n))return 100+n;
+  const lm=/^([a-z])\s?(\d+)/i.exec(a.aisle);if(lm){const sm=/(\d+)/.exec(a.note||"");return 100+(lm[1].toUpperCase().charCodeAt(0)-65)*40+parseInt(lm[2],10)+(sm?parseInt(sm[1],10)/1000:0)}
+  const m=Object.values(DEPTS).find(d=>d[0].toLowerCase().split(/[ &,]+/)[0]===a.aisle.toLowerCase().split(/[ &,]+/)[0]);return m?m[2]:250}
+  const d=info(k).dept;return d?DEPTS[d][2]+0.5:400}
+function names(){const out=new Map();for(const k in KNOWN)out.set(k,KNOWN[k].name);for(const k in S.items)out.set(k,S.items[k].name);return out}
+function search(q){q=q.toLowerCase().trim();if(!q)return[];const qk=key(q),res=[];
+  for(const [k,n] of names()){const l=n.toLowerCase();let sc=0;
+    if(k===qk)sc=100;else if(l.startsWith(q))sc=80;else if(l.split(" ").some(w=>w.startsWith(q)))sc=60;else if(l.includes(q))sc=40;
+    if(sc){const m=S.items[k];if(m)sc+=Math.min(15,(m.buys.length*3+m.searches));if(aisleOf(k))sc+=5;res.push([sc,k])}}
+  return res.sort((a,b)=>b[0]-a[0]).slice(0,8).map(r=>r[1])}
+function score(k){const m=S.items[k];return m?m.buys.length*3+m.searches:0}
+function onList(k){return S.list.some(x=>x.key===k)}
+function due(k){const b=(S.items[k]||{}).buys||[];if(b.length<2)return false;const gaps=[];for(let i=1;i<b.length;i++)gaps.push(b[i]-b[i-1]);
+  const avg=gaps.reduce((a,c)=>a+c,0)/gaps.length;return avg>DAY&&Date.now()-b[b.length-1]>=avg-2*DAY}
+function suggest(fromKeys,limit){const seen=new Set(fromKeys),out=[];
+  const add=k=>{if(!k||seen.has(k)||onList(k))return;seen.add(k);out.push(k)};
+  for(const f of fromKeys){const n=info(f).name.toLowerCase();const p=PAIRS[n]||PAIRS[f];if(p)p.split(",").forEach(x=>add(key(x)))}
+  /* her own habits: things she often buys with these */
+  for(const f of fromKeys){const d=info(f).dept;Object.keys(S.items).filter(k=>info(k).dept===d&&score(k)>=3).sort((a,b)=>score(b)-score(a)).forEach(add)}
+  return out.slice(0,limit||6)}
+
+/* ---------- actions ---------- */
+function addToList(name,silent){const k=touch(name);if(!k)return;
+  const ex=S.list.find(x=>x.key===k);if(ex){if(ex.done){ex.done=false;ex.at=0}else ex.qty=(ex.qty||1)+1}else S.list.push({key:k,qty:1,done:false,at:0});
+  save();if(!silent)toast("Added "+info(k).name);render()}
+function toggle(k){const it=S.list.find(x=>x.key===k);if(!it)return;const m=S.items[k]||(touch(k),S.items[k]);
+  it.done=!it.done;if(it.done){it.at=Date.now();m.buys.push(it.at);if(m.buys.length>30)m.buys.shift()}
+  else{const i=m.buys.lastIndexOf(it.at);if(i>-1)m.buys.splice(i,1);it.at=0}save();render()}
+function removeItem(k){const i=S.list.findIndex(x=>x.key===k);if(i<0)return;const [gone]=S.list.splice(i,1);save();render();
+  toast("Removed "+info(k).name,()=>{S.list.splice(i,0,gone);save();render()})}
+function clearDone(){const kept=S.list.filter(x=>!x.done),gone=S.list.slice();const n=gone.length-kept.length;S.list=kept;save();render();
+  toast(n+" checked item"+(n===1?"":"s")+" cleared",()=>{S.list=gone;save();render()})}
+function logSearch(k){const m=S.items[touch(k)];m.searches++;S.searches=[k].concat(S.searches.filter(x=>x!==k)).slice(0,12);save()}
+
+/* ---------- toast ---------- */
+let tt;function toast(msg,undo){$("toastMsg").textContent=msg;const u=$("toastUndo");u.hidden=!undo;u.onclick=()=>{undo&&undo();$("toast").classList.remove("show")};
+  $("toast").classList.add("show");clearTimeout(tt);tt=setTimeout(()=>$("toast").classList.remove("show"),undo?5000:1800)}
+
+/* ---------- screens ---------- */
+let tab="list",query="",picked=null;
+function chips(keys){return '<div class="chips">'+keys.map(k=>'<button class="chip" data-add="'+esc(k)+'"><b>+</b>'+esc(cap(info(k).name))+'</button>').join("")+'</div>'}
+function pill(k){const w=where(k);return '<span class="pill'+(w.known?"":" guess")+'">'+esc(w.label)+'</span>'}
+
+function listView(){
+  let h='<form class="field" id="addForm" autocomplete="off"><input type="text" id="addIn" placeholder="Add an item…" enterkeyhint="done" aria-label="Add an item"><button class="btn" type="submit">Add</button></form><div id="addHints"></div>';
+  if((cloudState==="off"||cloudState==="refused")&&S.list.length)h+='<p class="small" style="color:var(--red);margin:10px 0 0">This list may be gone when you close the app. Tap <b>Settings</b> to see how to keep it.</p>';
+  if(!S.asked&&S.stores.length===1)h+='<div class="card" style="margin-top:14px"><b>Where else do you shop?</b><p class="small muted" style="margin:4px 0 0">'+esc(sname(S.stores[0]))+' is set up. Add your other stores with their town, state and ZIP, and the app keeps each store’s aisles separate.</p><div class="btns"><button class="btn" data-act="addStore">Add a store</button><button class="btn alt" data-act="skipStore">Later</button></div></div>';
+  if(!S.list.length){h+='<div class="empty"><p style="font-size:21px"><b>Your list is empty</b></p><p class="muted">Type above, or tap something you usually buy.</p></div>';
+    const us=Object.keys(S.items).filter(k=>score(k)>0).sort((a,b)=>score(b)-score(a)).slice(0,8);
+    h+=us.length?chips(us):chips(["milk","eggs","bread","bananas","butter","cheese"].map(key));
+    return h}
+  const groups=new Map();
+  for(const it of S.list.slice().sort((a,b)=>(a.done-b.done)||(order(a.key)-order(b.key)))){
+    const w=where(it.key),g=it.done?"In the cart":w.label;if(!groups.has(g))groups.set(g,{known:w.known||it.done||w.none,items:[]});groups.get(g).items.push(it)}
+  for(const [g,v] of groups){h+='<div class="group"><div class="ghead">'+esc(g)+(v.known?"":' <small>usual spot</small>')+'</div><div class="items">'+
+    v.items.map(it=>'<div class="it'+(it.done?" done":"")+'"><button class="chk" data-chk="'+esc(it.key)+'" aria-label="Got '+esc(info(it.key).name)+'"><i></i></button><button class="nm" data-open="'+esc(it.key)+'">'+esc(cap(info(it.key).name))+(it.qty>1?'<span class="qty">×'+it.qty+'</span>':"")+'</button><button class="x" data-del="'+esc(it.key)+'" aria-label="Remove">×</button></div>').join("")+'</div></div>'}
+  const done=S.list.filter(x=>x.done).length;
+  if(done)h+='<div class="btns"><button class="btn alt wide" data-act="clear">Clear '+done+' checked item'+(done===1?"":"s")+'</button></div>';
+  const low=Object.keys(S.items).filter(k=>!onList(k)&&due(k)).slice(0,6);
+  if(low.length)h+='<h2>Running low?</h2><p class="small muted" style="margin:-6px 4px 10px">You usually buy these about now.</p>'+chips(low);
+  const sug=suggest(S.list.filter(x=>!x.done).map(x=>x.key),6);
+  if(sug.length)h+='<h2>Goes with your list</h2>'+chips(sug);
+  return h}
+
+function findView(){
+  let h='<form id="findForm" autocomplete="off"><input type="search" id="findIn" placeholder="Where is the…" value="'+esc(query)+'" enterkeyhint="search" aria-label="Search for an item"></form>';
+  if(picked){const k=picked,w=where(k),nm=cap(info(k).name);
+    h+='<div class="card" style="margin-top:14px"><div class="iname">'+esc(nm)+'</div><div class="sign"><div class="board'+(w.known?"":" unk")+'">'+
+      (w.known?'<div class="k">At '+esc(sname(store()))+'</div><div class="v'+(/^([a-z]\s?)?\d+[a-z]?$/i.test(w.aisle)?"":" word")+'">'+esc(/^([a-z]\s?)?\d+[a-z]?$/i.test(w.aisle)?w.aisle.toUpperCase().replace(/\s/,""):w.aisle)+'</div><div class="n">'+(/^([a-z]\s?)?\d+[a-z]?$/i.test(w.aisle)?"Aisle":"")+'</div>'
+        :'<div class="k">Usually in</div><div class="v word">'+esc(w.label)+'</div>')+'</div></div>';
+    if(w.known&&w.note)h+='<div class="note">'+esc(w.note)+'</div>';
+    if(!w.known)h+='<p class="small muted" style="text-align:center;margin:10px 4px 0">'+(w.hint?esc(w.hint)+". ":"")+'This is a guess. When you find it, tap <b>Save where it is</b> and the app will know next time.</p>';
+    h+='<div class="btns"><button class="btn" data-add="'+esc(k)+'">'+(onList(k)?"Add another":"Add to my list")+'</button><button class="btn alt" data-aisle="'+esc(k)+'">'+(w.known?"Change aisle":"Save where it is")+'</button></div>'+
+      (look(store())?'<a class="btn ghost wide look" href="'+esc(look(store()).url(info(k).name))+'" target="_blank" rel="noopener" data-look="'+esc(k)+'">Check '+esc(look(store()).label)+' for '+esc(nm)+'</a><p class="small muted" style="text-align:center;margin:8px 4px 0">On their site, tap the item to see its aisle. When you come back here, the app asks you for it.</p>':"")+'</div>';
+    const sug=suggest([k],6);if(sug.length)h+='<h2>You might also need</h2>'+chips(sug);
+    return h}
+  const r=search(query);
+  if(query.trim()){
+    h+='<div class="items" style="margin-top:14px">'+r.map(k=>'<button class="res" data-pick="'+esc(k)+'"><span class="nm">'+esc(cap(info(k).name))+'</span>'+pill(k)+'</button>').join("")+
+      (r.some(k=>k===key(query))?"":'<button class="res" data-new="'+esc(query.trim())+'"><span class="nm">Use “'+esc(query.trim())+'”</span><span class="pill guess">new item</span></button>')+'</div>';
+    return h}
+  if(S.searches.length)h+='<h2>Recent searches</h2><div class="items">'+S.searches.slice(0,6).map(k=>'<button class="res" data-pick="'+esc(k)+'"><span class="nm">'+esc(cap(info(k).name))+'</span>'+pill(k)+'</button>').join("")+'</div>';
+  else h+='<div class="empty"><p style="font-size:21px"><b>Find anything in '+esc(store().name)+'</b></p><p class="muted">Type an item, like “peanut butter”, to see which aisle it’s in.</p></div>';
+  const known=Object.keys(S.aisles[S.storeId]||{}).length;
+  h+='<p class="small muted" style="margin:18px 6px">'+(known?"You’ve saved "+known+" spot"+(known===1?"":"s")+" in this store so far.":"Every spot you save makes the app smarter about your store.")+'</p>';
+  return h}
+
+function usualsView(){
+  const us=Object.keys(S.items).filter(k=>score(k)>0).sort((a,b)=>score(b)-score(a)).slice(0,30);
+  if(!us.length)return '<div class="empty"><p style="font-size:21px"><b>Your usuals show up here</b></p><p class="muted">As you check things off and search, the app learns what you buy most, so you can add them in one tap.</p></div>';
+  return '<h2 style="margin-top:6px">What you buy most</h2><div class="items">'+us.map(k=>{const m=S.items[k],b=m.buys.length;
+    return '<div class="it"><button class="nm" data-open="'+esc(k)+'">'+esc(cap(info(k).name))+'<br><span class="small muted">'+(b?"Bought "+b+" time"+(b===1?"":"s"):"Searched "+m.searches+" time"+(m.searches===1?"":"s"))+(due(k)?" · due soon":"")+'</span></button>'+
+      (onList(k)?'<span class="pill" style="margin-right:8px">On list</span>':'<button class="btn" style="min-height:44px;padding:6px 14px;margin-right:4px" data-add="'+esc(k)+'">Add</button>')+'</div>'}).join("")+'</div>'}
+
+function moreView(){
+  const standalone=window.navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  return '<h2 style="margin-top:6px">My stores</h2><div class="items stores">'+S.stores.map(s=>'<button class="res" data-store="'+esc(s.id)+'"><span class="nm">'+esc(s.name)+(addr(s)?'<span class="addr">'+esc(addr(s))+'</span>':"")+'</span>'+(s.id===S.storeId?'<span class="pill">Shopping here</span>':'<span class="pill guess">Switch</span>')+'</button>').join("")+
+  '</div><div class="btns"><button class="btn alt" data-act="addStore">Add a store</button><button class="btn ghost" data-act="renameStore">Edit this store</button></div>'+
+  (standalone?'':'<h2>Put it on your Home Screen</h2><div class="card"><ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol><p class="small muted" style="margin:8px 0 0">It then opens like any other app, full screen.</p></div>')+
+  '<h2>Your information</h2><div class="card"><p style="margin:0">'+(cloudState==="on"?"Your list and saved aisles are kept in your Claude account, so they’re here every time you open the app. Only you can see them.":"Your list and saved aisles are kept on this phone. Nobody else can see them.")+'</p>'+(cloudState==="off"||cloudState==="refused"||!canSave?'<p style="color:var(--red);margin:8px 0 0"><b>Your list may not be kept after you close the app.</b> Phones often clear what a page saves. To keep it, open the app while signed in to Claude, on an account that’s allowed to edit it. Until then, use Make a backup before you close.</p>':"")+
+  '<div class="btns"><button class="btn alt" data-act="backup">Make a backup</button><button class="btn ghost" data-act="restore">Restore a backup</button></div></div>'+
+  '<div class="btns" style="margin-top:22px"><button class="btn ghost wide" data-act="reset" style="color:var(--red)">Start over</button></div>'}
+
+function render(){const m=$("main");
+  m.innerHTML=tab==="list"?listView():tab==="find"?findView():tab==="usuals"?usualsView():moreView();
+  $("storeName").textContent=sname(store());
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
+  const left=S.list.filter(x=>!x.done).length,bd=$("badge");bd.hidden=!left;bd.textContent=left;
+  bind()}
+
+/* ---------- sheets (pop-up panels) ---------- */
+function openSheet(html,after){$("sheet").innerHTML=html;$("veil").classList.add("open");after&&after();
+  const f=$("sheet").querySelector("input,textarea");if(f)setTimeout(()=>f.focus(),60)}
+function closeSheet(){$("veil").classList.remove("open")}
+$("veil").addEventListener("click",e=>{if(e.target.id==="veil"||e.target.closest("[data-close]"))closeSheet()});
+function aisleSheet(k,back){const a=aisleOf(k)||{aisle:"",note:""},nm=cap(info(k).name);
+  const quick=["Produce","Bakery","Deli","Meat","Dairy","Frozen","Front","Back wall"];
+  openSheet('<h3>'+(back?"What aisle did it say for "+esc(nm)+"?":"Where is "+esc(nm)+"?")+'</h3><p class="small muted" style="margin:-6px 0 4px">At '+esc(store().name)+(addr(store())?", "+esc(addr(store())):"")+'</p><form id="aisleForm"><label for="aIn">Aisle number or area</label><input type="text" id="aIn" value="'+esc(a.aisle)+'" placeholder="Like 7 or Dairy" enterkeyhint="done">'+
+    '<div class="chips" style="margin-top:10px">'+quick.map(q=>'<button type="button" class="chip" data-q="'+esc(q)+'">'+esc(q)+'</button>').join("")+'</div>'+
+    '<label for="nIn">Note (optional)</label><input type="text" id="nIn" value="'+esc(a.note||"")+'" placeholder="Like: top shelf, left side">'+
+    '<div class="btns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-close>Cancel</button></div>'+(aisleOf(k)?'<button type="button" class="btn ghost wide" style="margin-top:10px" id="aDel">Forget this spot</button>':"")+'</form>',()=>{
+    $("sheet").querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{$("aIn").value=b.dataset.q});
+    if($("aDel"))$("aDel").onclick=()=>{delete (S.aisles[S.storeId]||{})[k];save();closeSheet();render()};
+    $("aisleForm").onsubmit=e=>{e.preventDefault();const v=$("aIn").value.trim().replace(/^aisle\s*/i,"");touch(k);
+      (S.aisles[S.storeId]=S.aisles[S.storeId]||{});if(v)S.aisles[S.storeId][k]={aisle:v,note:$("nIn").value.trim()};else delete S.aisles[S.storeId][k];
+      save();closeSheet();toast(v?"Saved. Next time you’ll know!":"Spot cleared");render()}})}
+function textSheet(title,label,val,onOk,help){openSheet('<h3>'+esc(title)+'</h3>'+(help?'<p class="small muted" style="margin:-4px 0 6px">'+esc(help)+'</p>':"")+'<form id="tf"><label for="tIn">'+esc(label)+'</label><input type="text" id="tIn" value="'+esc(val)+'"><div class="btns"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-close>Cancel</button></div></form>',
+  ()=>{$("tf").onsubmit=e=>{e.preventDefault();const v=$("tIn").value.trim();if(!v)return;onOk(v);save();closeSheet();render()}})}
+function storeSheet(){openSheet('<h3>Which store are you at?</h3><div class="items stores">'+S.stores.map(s=>'<button class="res" data-pickstore="'+esc(s.id)+'"><span class="nm">'+esc(s.name)+(addr(s)?'<span class="addr">'+esc(addr(s))+'</span>':"")+'</span>'+(s.id===S.storeId?'<span class="pill">Here now</span>':"")+'</button>').join("")+
+  '</div><div class="btns"><button class="btn alt" id="ssAdd">Add a store</button><button class="btn ghost" data-close>Close</button></div>',()=>{
+  $("sheet").querySelectorAll("[data-pickstore]").forEach(b=>b.onclick=()=>{S.storeId=b.dataset.pickstore;save();closeSheet();render();toast("Shopping at "+store().name)});
+  $("ssAdd").onclick=addStore})}
+function addStore(){storeForm(null)}
+function storeForm(cur){const isNew=!cur,v=cur||{name:"",town:"",state:"",zip:""},nm=v.name==="My store"?"":v.name;
+  openSheet('<h3>'+(isNew?"Add a store":"Store details")+'</h3><form id="sf" novalidate><label for="sN">Store name</label><input type="text" id="sN" value="'+esc(nm)+'" placeholder="Like Kroger or Walmart">'+
+   '<label for="sT">Town</label><input type="text" id="sT" value="'+esc(v.town||"")+'" placeholder="Like Norwalk" autocomplete="address-level2">'+
+   '<div class="two"><div><label for="sS">State</label><select id="sS" autocomplete="address-level1"><option value="">Pick</option>'+STATES.map(x=>'<option'+(x===v.state?" selected":"")+'>'+x+'</option>').join("")+'</select></div>'+
+   '<div><label for="sZ">ZIP code</label><input type="text" id="sZ" value="'+esc(v.zip||"")+'" inputmode="numeric" maxlength="5" placeholder="44857" autocomplete="postal-code"></div></div>'+
+   '<p class="err" id="sErr" role="alert"></p><div class="btns"><button class="btn" type="submit">Save store</button><button class="btn ghost" type="button" data-close>Cancel</button></div>'+
+   (!isNew&&S.stores.length>1?'<button type="button" class="btn ghost wide" style="margin-top:10px;color:var(--red)" id="sDel">Remove this store</button>':"")+'</form>',()=>{
+   $("sZ").oninput=e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,5)};
+   if($("sDel"))$("sDel").onclick=()=>confirmSheet("Remove "+cur.name+"?","This also forgets the aisles you saved for this store.","Remove store",()=>{S.stores=S.stores.filter(x=>x.id!==cur.id);delete S.aisles[cur.id];S.storeId=S.stores[0].id});
+   $("sf").onsubmit=e=>{e.preventDefault();const n=$("sN").value.trim(),t=$("sT").value.trim(),st=$("sS").value,z=$("sZ").value.trim(),err=$("sErr");
+     if(!n){err.textContent="Type the store’s name.";return}
+     if(!t||!st){err.textContent="Add the town and state so the app knows which store this is.";return}
+     if(!/^\d{5}$/.test(z)){err.textContent="The ZIP code should be 5 numbers.";return}
+     if(S.stores.some(x=>x!==cur&&x.name.toLowerCase()===n.toLowerCase()&&x.zip===z)){err.textContent="You already have this store saved.";return}
+     const rec={name:n,town:cap(t),state:st,zip:z};
+     if(isNew){const id="s"+Date.now();S.stores.push(Object.assign({id},rec));S.storeId=id}else Object.assign(cur,rec);
+     S.asked=true;save();closeSheet();render();toast((isNew?"Added ":"Saved ")+n+" in "+cap(t))}})}
+function confirmSheet(title,msg,okLabel,onOk){openSheet('<h3>'+esc(title)+'</h3><p>'+esc(msg)+'</p><div class="btns"><button class="btn red" id="cOk">'+esc(okLabel)+'</button><button class="btn ghost" data-close>Cancel</button></div>',()=>{$("cOk").onclick=()=>{onOk();save();closeSheet();render()}})}
+
+/* ---------- wiring ---------- */
+function bind(){const m=$("main");
+  m.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addToList(info(b.dataset.add).name));
+  m.querySelectorAll("[data-chk]").forEach(b=>b.onclick=()=>toggle(b.dataset.chk));
+  m.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>removeItem(b.dataset.del));
+  m.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{picked=b.dataset.open;query=info(picked).name;tab="find";render();scrollTo(0,0)});
+  m.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{picked=b.dataset.pick;query=info(picked).name;logSearch(picked);render()});
+  m.querySelectorAll("[data-new]").forEach(b=>b.onclick=()=>{const k=touch(b.dataset.new);picked=k;query=info(k).name;logSearch(k);render()});
+  m.querySelectorAll("[data-look]").forEach(a=>a.addEventListener("click",()=>{pending={k:a.dataset.look,store:S.storeId,at:Date.now()}}));
+  m.querySelectorAll("[data-aisle]").forEach(b=>b.onclick=()=>aisleSheet(b.dataset.aisle));
+  m.querySelectorAll("[data-store]").forEach(b=>b.onclick=()=>{S.storeId=b.dataset.store;save();render()});
+  m.querySelectorAll("[data-act]").forEach(b=>b.onclick=()=>act(b.dataset.act));
+  const af=$("addForm");if(af){const ai=$("addIn"),hints=$("addHints");
+    const showHints=()=>{const r=search(ai.value).filter(k=>!onList(k)).slice(0,5);hints.innerHTML=r.length&&ai.value.trim()?'<div class="chips" style="margin-top:10px">'+r.map(k=>'<button class="chip" data-hint="'+esc(k)+'"><b>+</b>'+esc(cap(info(k).name))+'</button>').join("")+'</div>':"";
+      hints.querySelectorAll("[data-hint]").forEach(b=>b.onclick=()=>{addToList(info(b.dataset.hint).name)})};
+    ai.oninput=showHints;af.onsubmit=e=>{e.preventDefault();const v=ai.value.trim();if(v){addToList(v);setTimeout(()=>{const n=$("addIn");if(n)n.focus()},30)}}}
+  const ff=$("findForm");if(ff){const fi=$("findIn");
+    fi.oninput=()=>{query=fi.value;picked=null;const pos=fi.selectionStart;render();const n=$("findIn");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
+    ff.onsubmit=e=>{e.preventDefault();const r=search(query);if(r.length){picked=r[0];logSearch(picked);render();document.activeElement&&document.activeElement.blur()}}}}
+function act(a){
+  if(a==="clear")clearDone();
+  else if(a==="nameStore"||a==="renameStore")storeForm(store());
+  else if(a==="skipStore"){S.asked=true;save();render()}
+  else if(a==="addStore")addStore();
+  else if(a==="backup"){const txt=JSON.stringify(S);openSheet('<h3>Your backup</h3><p class="small">Copy this text and keep it somewhere safe, like in a note or an email to yourself.</p><textarea id="bk" readonly>'+esc(txt)+'</textarea><div class="btns"><button class="btn" id="cp">Copy</button><button class="btn ghost" data-close>Done</button></div>',()=>{
+    $("cp").onclick=async()=>{try{await navigator.clipboard.writeText(txt);toast("Copied")}catch(e){const t=$("bk");t.focus();t.select();toast("Select all, then tap Copy")}}})}
+  else if(a==="restore")openSheet('<h3>Restore a backup</h3><p class="small">Paste the backup text below. This replaces what’s in the app now.</p><textarea id="rs"></textarea><p id="rsErr" style="color:var(--red)"></p><div class="btns"><button class="btn" id="rsOk">Restore</button><button class="btn ghost" data-close>Cancel</button></div>',()=>{
+    $("rsOk").onclick=()=>{try{const d=JSON.parse($("rs").value);if(!d||!Array.isArray(d.stores)||!d.items)throw 0;S=Object.assign(fresh(),d);save();closeSheet();render();toast("Backup restored")}catch(e){$("rsErr").textContent="That doesn’t look like a backup from this app."}}})
+  else if(a==="reset")confirmSheet("Start over?","This erases your list, your usuals and every saved aisle on this phone.","Erase everything",()=>{S=fresh()})}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==="find"&&b.classList.contains("on")){picked=null;query=""}render();scrollTo(0,0);
+  if(tab==="find"&&!picked){const f=$("findIn");f&&f.focus()}});
+$("storeBtn").onclick=storeSheet;
+/* back from a store's website: ask for the aisle she just saw */
+let pending=null;
+function cameBack(){if(!pending||document.visibilityState==="hidden")return;const p=pending;if(Date.now()-p.at<1500)return;pending=null;
+  if(p.store!==S.storeId)return;tab="find";picked=p.k;query=info(p.k).name;render();aisleSheet(p.k,true)}
+document.addEventListener("visibilitychange",cameBack);window.addEventListener("focus",cameBack);window.addEventListener("pageshow",cameBack);
+render();
+connect();
+/* works offline once installed (only where the page is hosted on its own) */
+try{if("serviceWorker" in navigator&&location.protocol==="https:"&&window.top===window.self)navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
+}
+</script>
+</body>
+</html>
