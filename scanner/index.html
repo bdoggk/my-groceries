@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Price Scanner">
+<meta name="theme-color" content="#000000">
+<title>Price Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root { --acc: #39d98a; --bg: #111418; --card: rgba(18,20,24,.92); --mut: #9aa3ad; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  #ov { position: fixed; inset: 0; pointer-events: none; transition: opacity .2s; }
+  #ov.dim { opacity: .35; }
+  .box { position: absolute; border: 2px solid var(--acc); border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+  .tag { position: absolute; pointer-events: auto; max-width: min(78vw, 320px); text-align: left; background: var(--card); color: #fff; border: 1px solid rgba(255,255,255,.15); border-radius: 14px; padding: 8px 12px; font: inherit; display: flex; flex-direction: column; gap: 1px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+  .tag .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag .det { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag .pl { font-size: 14px; }
+  .price { font-size: 22px; color: var(--acc); }
+  .muted { color: var(--mut); }
+  .small { font-size: 13px; }
+  .warn { color: #ffcc4d; font-weight: 700; }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: sp .8s linear infinite; vertical-align: -1px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #top { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+  #status { pointer-events: none; background: rgba(0,0,0,.6); padding: 7px 12px; border-radius: 999px; font-size: 14px; }
+  .chip { pointer-events: auto; background: rgba(0,0,0,.6); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; margin-left: auto; }
+  .chip.on { border-color: var(--acc); color: var(--acc); }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 24px calc(env(safe-area-inset-bottom) + 16px); display: flex; justify-content: space-between; align-items: center; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+  .round { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 22px; }
+  #scanBtn { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.2); color: #fff; font: 600 15px -apple-system, sans-serif; }
+  #scanBtn:active { background: rgba(255,255,255,.45); }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow-y: auto; background: var(--bg); border-radius: 20px 20px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom) + 22px); box-shadow: 0 -10px 40px rgba(0,0,0,.6); z-index: 5; }
+  .sheet h2 { margin: 0 0 4px; font-size: 22px; }
+  .sheet h3 { margin: 18px 0 6px; font-size: 15px; color: var(--mut); font-weight: 600; }
+  .x { float: right; background: #2a2f36; color: #fff; border: 0; border-radius: 999px; width: 32px; height: 32px; font-size: 16px; }
+  .row { display: flex; justify-content: space-between; padding: 10px 12px; background: #1b1f25; border-radius: 10px; margin-top: 6px; }
+  .row.hi { outline: 2px solid var(--acc); }
+  .row b { color: var(--acc); }
+  a.row { color: #fff; text-decoration: none; }
+  .row.ov span { padding-right: 10px; }
+  .tip { background: #2b2410; color: #ffdf8a; border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+  .sale { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #222831; }
+  .sale .st { color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn { display: block; width: 100%; text-align: center; margin-top: 10px; padding: 13px; border-radius: 12px; border: 0; background: #2a2f36; color: #fff; font: 600 16px -apple-system, sans-serif; text-decoration: none; }
+  .btn.primary { background: var(--acc); color: #06210f; }
+  label.f { display: block; margin-top: 14px; font-size: 14px; color: var(--mut); }
+  input[type=text], input[type=password], input[type=search] { width: 100%; margin-top: 6px; padding: 12px; border-radius: 10px; border: 1px solid #333a43; background: #1b1f25; color: #fff; font-size: 16px; }
+  .radio { display: block; padding: 10px 0; }
+  .hrow { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; gap: 10px; background: #1b1f25; color: #fff; border: 0; border-radius: 10px; padding: 10px 12px; margin-top: 6px; font: inherit; }
+  .hp { color: var(--acc); font-weight: 700; }
+  ol { padding-left: 20px; } ol li { margin: 6px 0; }
+  a { color: var(--acc); }
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 112px); background: rgba(0,0,0,.8); padding: 10px 14px; border-radius: 12px; font-size: 14px; max-width: 90vw; text-align: center; z-index: 9; }
+  #camOff { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; text-align: center; gap: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="ov"></div>
+<div id="camOff" hidden><p id="camMsg"></p><button class="btn primary" id="camOn" style="max-width:260px">Turn on camera</button></div>
+
+<div id="top"><div id="status" hidden></div><button class="chip" id="autoChip">Auto ●</button></div>
+
+<div id="bar">
+  <button class="round" id="histBtn" aria-label="History and search">☰</button>
+  <button id="scanBtn" aria-label="Scan now">Scan</button>
+  <button class="round" id="setBtn" aria-label="Settings">⚙︎</button>
+</div>
+<div id="toast" hidden></div>
+
+<section class="sheet" id="detail" hidden><button class="x" data-close aria-label="Close">✕</button><div id="detailBody"></div></section>
+
+<section class="sheet" id="history" hidden>
+  <button class="x" data-close aria-label="Close">✕</button>
+  <h2>Scanned items</h2>
+  <form id="searchForm"><input type="search" id="searchIn" placeholder="Or type a game or card name" enterkeyhint="search"></form>
+  <div id="histList"></div>
+</section>
+
+<section class="sheet" id="settings" hidden>
+  <button class="x" data-close aria-label="Close">✕</button>
+  <h2>Settings</h2>
+  <label class="f">Claude API key (stays on this phone)<input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label>
+  <h3>How it reads items</h3>
+  <div id="models"></div>
+  <label class="radio"><input type="checkbox" id="autoIn"> Scan by itself when the camera holds still</label>
+  <label class="f">PriceCharting API token (optional, paid PriceCharting plan)<input type="password" id="pcIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty if you don't have one"></label>
+  <p class="muted small">With a token, prices come straight from PriceCharting, faster and with less Claude use. Without one, Claude reads PriceCharting's and eBay's public sold pages for you.</p>
+  <button class="btn primary" id="saveSet">Save</button>
+  <h3>Claude use on this phone (estimate)</h3>
+  <div class="row"><span>Spent so far</span><b id="spent">$0.00</b></div>
+  <button class="btn" id="resetSpent">Reset the counter</button>
+  <button class="btn" id="clearCache">Clear saved prices and history</button>
+</section>
+
+<section class="sheet" id="setup" hidden>
+  <h2>Price Scanner</h2>
+  <p>Point your camera at a video game or trading card. When you hold still, it reads the item and shows what it recently sold for on eBay, right over it.</p>
+  <p class="muted small">It uses Claude to read items, so it needs your own Claude API key. Each scan costs a little from your Claude account.</p>
+  <ol class="small">
+    <li>Sign in at <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> and add some credits under Billing.</li>
+    <li>Open <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">API keys</a>, tap Create key, and copy it.</li>
+    <li>Paste it here. It's saved only on this phone.</li>
+  </ol>
+  <input type="password" id="setupKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+  <button class="btn primary" id="saveKey">Save key</button>
+  <button class="btn" data-close>Not now</button>
+</section>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
