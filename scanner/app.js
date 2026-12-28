@@ -100,7 +100,7 @@ async function lookupPrice(item) {
   }
   if (!S.key) return null;
   const tools = [{
-    type: "web_fetch_20260318", name: "web_fetch", max_uses: 5, max_content_tokens: 12000,
+    type: "web_fetch_20260318", name: "web_fetch", max_uses: 6, max_content_tokens: 12000,
     allowed_domains: ["pricecharting.com", "sportscardspro.com", "ebay.com"],
   }];
   let messages = [{ role: "user", content: C.pricePrompt(item) }];
@@ -248,8 +248,9 @@ function priceLine(it) {
   if (it.loading) return `<span class="spin"></span> Checking eBay sold…`;
   if (it.error) return `<span class="muted">${esc(it.error)}</span>`;
   const mp = C.mainPrice(it.price);
-  if (!mp) return `<span class="muted">No price found. Tap for eBay</span>`;
-  return `<b class="price">${C.money(mp.usd)}</b> <span class="muted">${esc(mp.label)}</span>`;
+  if (!mp) return `<span class="muted">No matching sales found. Tap for eBay</span>`;
+  const unsure = it.price.match !== "exact" ? ` <span class="warn">· close match</span>` : "";
+  return `<b class="price">${C.money(mp.usd)}</b> <span class="muted">${esc(mp.label)}</span>${unsure}`;
 }
 
 function updateTag(it) {
@@ -272,11 +273,17 @@ function openDetail(it) {
   const p = it.price;
   const q = C.priceQuery(it);
   const mp = C.mainPrice(p);
-  const rows = p && p.prices.length
-    ? p.prices.map((x) => `<div class="row${mp && x.label === mp.label ? " hi" : ""}"><span>${esc(x.label)}</span><b>${C.money(x.usd)}</b></div>`).join("")
+  const soldRow = p && p.sold && p.sold.n
+    ? `<div class="row${mp && mp.fromSales ? " hi" : ""}"><span>Sold median (${p.sold.n} matching sale${p.sold.n === 1 ? "" : "s"})</span><b>${C.money(p.sold.median)}</b></div>`
+    : "";
+  const matchNote = p && p.match && p.match !== "exact"
+    ? `<p class="tip">${p.match === "none" ? "No exact match found." : "Close match, not exact."}${p.match_reason ? " " + esc(p.match_reason) : ""} Check the eBay sold listings before you rely on this price.</p>`
+    : "";
+  const rows = p && (p.prices.length || soldRow)
+    ? matchNote + soldRow + p.prices.map((x) => `<div class="row${mp && !mp.fromSales && x.label === mp.label ? " hi" : ""}"><span>${esc(x.label)} <span class="muted small">PriceCharting</span></span><b>${C.money(x.usd)}</b></div>`).join("")
     : `<p class="muted">${it.loading ? "Still checking prices…" : esc((p && p.note) || it.error || "No price found yet. eBay's sold listings show what it went for.")}</p>`;
   const sales = p && p.recent_sales.length
-    ? `<h3>Recent sold listings</h3>` + p.recent_sales.map((s) => `<div class="sale"><span>${esc(s.date)}</span><span class="st">${esc(s.title)}</span><b>${C.money(s.usd)}</b></div>`).join("")
+    ? `<h3>Sold listings checked (${p.sold ? p.sold.n : 0} of ${p.recent_sales.length} match this exact item)</h3>` + p.recent_sales.map((s) => `<div class="sale${s.matches ? "" : " no"}"><span>${s.matches ? "✓" : "✗"} ${esc(s.date)}</span><span class="st">${esc(s.title)}${!s.matches && s.why_not ? `<br><span class="why">${esc(s.why_not)}</span>` : ""}</span><b>${C.money(s.usd)}</b></div>`).join("")
     : "";
   const others = p && p.other_variants && p.other_variants.length
     ? `<h3>Other versions</h3>` + p.other_variants.map((o) => {
@@ -284,7 +291,7 @@ function openDetail(it) {
         return o.url ? `<a class="row ov" href="${esc(o.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="row ov">${inner}</div>`;
       }).join("")
     : "";
-  const src = p && p.source ? `<p class="muted small">From ${esc(p.source)}${p.matched ? ": " + esc(p.matched) : ""}. PriceCharting prices are built from eBay sold listings.${p.note ? " " + esc(p.note) : ""}</p>` : "";
+  const src = p && p.source ? `<p class="muted small">From ${esc(p.source)}${p.matched ? ": " + esc(p.matched) : ""}. The sold median uses only listings checked as the same title, version and condition. PriceCharting prices are built from eBay sold listings.${p.note ? " " + esc(p.note) : ""}</p>` : "";
   $("#detailBody").innerHTML = `
     <h2>${esc(it.name)}</h2>
     <p class="muted">${esc([it.details, COND[it.condition]].filter(Boolean).join(" · "))}${it.confidence === "low" ? ` · <span class="warn">not sure it read this right</span>` : ""}</p>
@@ -413,8 +420,8 @@ async function demoIdentify(w, h) {
 async function demoPrice(item) {
   await new Promise((r) => setTimeout(r, 1200));
   return C.cleanPrice(item.kind === "video_game"
-    ? { matched: "Super Mario 64 · Nintendo 64", source: "PriceCharting", url: "https://www.pricecharting.com/game/nintendo-64/super-mario-64", prices: [{ label: "Loose", usd: 31.5 }, { label: "Complete", usd: 89 }, { label: "New", usd: 900 }], main_label: "Loose", recent_sales: [{ date: "2026-12-26", usd: 30, title: "Super Mario 64 N64 authentic tested" }], other_variants: [{ name: "Super Mario 64 [Not for Resale]", usd: 169.99, url: "https://www.pricecharting.com/game/37560" }, { name: "Super Mario 64 (original)", usd: 34, url: "" }], note: "Demo numbers, not real prices." }
-    : { matched: "Charizard #4 Base Set", source: "PriceCharting", url: "", prices: [{ label: "Ungraded", usd: 420 }, { label: "PSA 10", usd: 9800 }], main_label: "Ungraded", recent_sales: [], note: "Demo numbers, not real prices." });
+    ? { matched: "Super Mario 64 · Nintendo 64", source: "PriceCharting", url: "https://www.pricecharting.com/game/nintendo-64/super-mario-64", match: "exact", prices: [{ label: "Loose", usd: 31.5 }, { label: "Complete", usd: 89 }, { label: "New", usd: 900 }], main_label: "Loose", sales: [{ date: "2026-12-26", usd: 30, title: "Super Mario 64 N64 authentic tested", matches: true }, { date: "2026-12-24", usd: 33, title: "Super Mario 64 Nintendo 64 cart only", matches: true }, { date: "2026-12-22", usd: 95, title: "Super Mario 64 N64 complete in box CIB", matches: false, why_not: "complete in box, yours is loose" }, { date: "2026-12-20", usd: 29.99, title: "Super Mario 64 N64 Players Choice", matches: true }, { date: "2026-12-19", usd: 12, title: "Super Mario 64 N64 reproduction label", matches: false, why_not: "reproduction" }], other_variants: [{ name: "Super Mario 64 [Not for Resale]", usd: 169.99, url: "https://www.pricecharting.com/game/37560" }, { name: "Super Mario 64 (original)", usd: 34, url: "" }], note: "Demo numbers, not real prices." }
+    : { matched: "Charizard #4 Base Set", source: "PriceCharting", url: "", prices: [{ label: "Ungraded", usd: 420 }, { label: "PSA 10", usd: 9800 }], match: "close", match_reason: "Couldn't confirm Unlimited vs Shadowless from the listings.", main_label: "Ungraded", sales: [], note: "Demo numbers, not real prices." });
 }
 
 // ---------- Start ----------

@@ -59,17 +59,26 @@ For each item that is clearly in view (at most 4, biggest first):
 
 Read the text on the item. Never invent a title you can't read: give your best reading and set confidence to low. If nothing collectible is in view, or the frame is too blurry to read, return an empty items list.`;
 
-export const PRICE_SYSTEM = `You look up what a collectible video game, console or trading card sold for recently on eBay, using PriceCharting (whose prices are built from eBay sold listings and which lists those sales) and eBay's own sold listings page.
+export const PRICE_SYSTEM = `You find what one exact collectible (a video game, console or trading card) recently sold for on eBay. Accuracy matters more than anything: a price from the wrong version or condition is worse than no price.
+
+Sources:
+- PriceCharting product pages show a price table built from eBay sold listings, plus the actual eBay sold listings (date, title, price) it used.
+- eBay's sold listings page shows recent sold listings directly.
 
 Steps:
-1. Fetch the PriceCharting search URL you are given. If it shows a list of products, pick the one that matches the item's exact variant (PriceCharting names variants in brackets, like [1st Edition], [Shadowless], [Greatest Hits], [Player's Choice], [Reverse Holo], [Not for Resale]) and fetch its page. Never price a different variant as if it were this one.
-2. On the product page, read the price table and the most recent sold listings.
-3. If PriceCharting has no match or won't load, fetch the eBay sold listings URL and work out a typical price from the most recent sold listings, ignoring lots, broken items, reproductions and obvious outliers.
+1. Fetch the PriceCharting search URL you are given. If it shows a list of products, pick the one that is the same product and the same variant (PriceCharting names variants in brackets, like [1st Edition], [Shadowless], [Greatest Hits], [Player's Choice], [Reverse Holo], [Not for Resale]) and fetch its page. Never use a different variant's page as this item's.
+2. Fetch the eBay sold listings URL too, so you can check real recent sales.
+3. Check every sold listing title you read, from both pages, against the item, one by one. A listing matches only if all of these hold:
+   - same title, same platform or set, same card number;
+   - same variant (for example a Greatest Hits copy doesn't match a black label copy; a reverse holo doesn't match a holo; 1st Edition doesn't match Unlimited; a PAL or Japanese copy doesn't match a US one);
+   - same condition: loose (cartridge or disc only) vs complete in box vs sealed; for cards, raw vs graded, and for graded, the same company and grade;
+   - a single item: not a lot or bundle, not "box only", "case only", "manual only", "art only", not a reproduction, custom, proxy or fake, not "for parts", "not working" or "read description" for damage, not a different language unless the item is that language.
+4. Report the listings you checked (up to 15, newest first) with matches true or false and, when false, a few words on why.
 
 Answer with only one JSON object, no other text:
-{"matched": "<product name as the source shows it>", "source": "PriceCharting" or "eBay sold listings", "url": "<page you read>", "prices": [{"label": "<Loose | Complete | New | Ungraded | PSA 9 | PSA 10 | Typical>", "usd": <number>}], "main_label": "<the label that best fits the item's condition>", "recent_sales": [{"date": "YYYY-MM-DD", "usd": <number>, "title": "<listing title>"}], "other_variants": [{"name": "<other version of the same item, as the source names it>", "usd": <its main price>, "url": "<its page>"}], "note": "<one short sentence, or empty>"}
+{"matched": "<product name as the source shows it>", "source": "PriceCharting" or "eBay sold listings" or "PriceCharting and eBay", "url": "<PriceCharting product page, or the eBay page if PriceCharting had no match>", "match": "exact" or "close" or "none", "match_reason": "<if not exact, what differs or is unclear>", "prices": [{"label": "<Loose | Complete | New | Ungraded | Grade 9 | PSA 10 | ...>", "usd": <number from the PriceCharting table>}], "main_label": "<the table label that fits the item's condition>", "sales": [{"date": "YYYY-MM-DD", "usd": <number>, "title": "<listing title>", "matches": true or false, "why_not": "<short reason, or empty>"}], "other_variants": [{"name": "<other version of the same item, as the source names it>", "usd": <its main price>, "url": "<its page>"}], "note": "<one short sentence, or empty>"}
 
-Put at most 5 recent sales, newest first, and at most 4 other variants from the search results (other editions or printings of the same game or card), so the user can compare. Use only numbers you read on the pages. If you could not find a price, answer {"matched": "", "source": "", "url": "", "prices": [], "main_label": "", "recent_sales": [], "other_variants": [], "note": "<why>"}.`;
+Use only numbers you read on the pages. Put at most 4 other variants (other editions or printings of the same game or card) so the user can compare. match is exact only if the product page is the same product and variant as the item. If you could not find anything, answer with empty lists, match "none" and a note saying why.`;
 
 export function ebaySoldUrl(q) {
   return "https://www.ebay.com/sch/i.html?_nkw=" + encodeURIComponent(q) + "&LH_Sold=1&LH_Complete=1";
@@ -120,18 +129,36 @@ export function cleanPrice(p) {
   const prices = Array.isArray(p.prices)
     ? p.prices.filter((x) => x && typeof x.label === "string" && Number.isFinite(Number(x.usd)) && Number(x.usd) > 0).map((x) => ({ label: x.label, usd: Number(x.usd) }))
     : [];
-  const sales = Array.isArray(p.recent_sales)
-    ? p.recent_sales.filter((x) => x && Number.isFinite(Number(x.usd))).slice(0, 5).map((x) => ({ date: String(x.date || ""), usd: Number(x.usd), title: String(x.title || "") }))
-    : [];
+  const raw = Array.isArray(p.sales) ? p.sales : Array.isArray(p.recent_sales) ? p.recent_sales : [];
+  const sales = raw.filter((x) => x && Number.isFinite(Number(x.usd)) && Number(x.usd) > 0).slice(0, 15)
+    .map((x) => ({ date: String(x.date || ""), usd: Number(x.usd), title: String(x.title || ""), matches: x.matches === true, why_not: String(x.why_not || "") }));
+  const good = sales.filter((x) => x.matches).map((x) => x.usd);
+  const match = ["exact", "close", "none"].includes(p.match) ? p.match : (prices.length || good.length ? "close" : "none");
   const okUrl = (u) => (typeof u === "string" && /^https:\/\/(www\.)?(pricecharting\.com|sportscardspro\.com|ebay\.com)\//.test(u) ? u : "");
   const others = Array.isArray(p.other_variants)
     ? p.other_variants.filter((x) => x && x.name).slice(0, 4).map((x) => ({ name: String(x.name), usd: Number.isFinite(Number(x.usd)) && Number(x.usd) > 0 ? Number(x.usd) : null, url: okUrl(x.url) }))
     : [];
-  return { matched: String(p.matched || ""), source: String(p.source || ""), url: okUrl(p.url), prices, main_label: String(p.main_label || ""), recent_sales: sales, other_variants: others, note: String(p.note || "") };
+  return {
+    matched: String(p.matched || ""), source: String(p.source || ""), url: okUrl(p.url), match, match_reason: String(p.match_reason || ""),
+    prices, main_label: String(p.main_label || ""), recent_sales: sales,
+    sold: good.length ? { median: median(good), n: good.length, checked: sales.length } : { median: null, n: 0, checked: sales.length },
+    other_variants: others, note: String(p.note || ""),
+  };
 }
 
+export function median(nums) {
+  const a = [...nums].sort((x, y) => x - y);
+  if (!a.length) return null;
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+
+// The price to show: the median of sold listings that were checked and match the exact item
+// (needs 3 or more), otherwise the PriceCharting table value for its condition.
 export function mainPrice(p) {
-  if (!p || !p.prices.length) return null;
+  if (!p) return null;
+  if (p.sold && p.sold.n >= 3) return { label: `sold, ${p.sold.n} matching`, usd: p.sold.median, fromSales: true };
+  if (!p.prices.length) return p.sold && p.sold.n ? { label: `sold, ${p.sold.n} matching`, usd: p.sold.median, fromSales: true } : null;
   return p.prices.find((x) => x.label.toLowerCase() === p.main_label.toLowerCase()) || p.prices[0];
 }
 
@@ -151,7 +178,7 @@ export function fromPriceChartingApi(json, item) {
     matched: [json["product-name"], json["console-name"]].filter(Boolean).join(" · "),
     source: "PriceCharting",
     url: json.id ? "https://www.pricecharting.com/game/" + encodeURIComponent(json.id) : "",
-    prices, main_label: main, recent_sales: [], other_variants: [], note: "",
+    match: "close", match_reason: "Matched by PriceCharting's search, not checked against sold listings", prices, main_label: main, sales: [], other_variants: [], note: "",
   });
 }
 
