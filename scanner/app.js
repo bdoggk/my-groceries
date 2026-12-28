@@ -215,6 +215,7 @@ function renderOverlays() {
   ov.innerHTML = "";
   if (!shown) return;
   const view = { w: ov.clientWidth, h: ov.clientHeight };
+  const placed = [];
   shown.items.forEach((it) => {
     let r = C.mapBox(it.box || { x: 0, y: 0, w: 0, h: 0 }, shown.img, shown.vid, view);
     if (r.w < 20 || r.h < 20) r = { x: view.w * 0.2, y: view.h * 0.35, w: view.w * 0.6, h: view.h * 0.3 };
@@ -231,7 +232,15 @@ function renderOverlays() {
     let top = r.y - th - 8;
     if (top < 70) top = Math.min(r.y + r.h + 8, view.h - th - 120);
     const left = Math.max(8, Math.min(view.w - tw - 8, r.x + r.w / 2 - tw / 2));
-    Object.assign(tag.style, { left: left + "px", top: Math.max(70, top) + "px" });
+    top = Math.max(70, top);
+    // Keep tags from covering each other.
+    for (let n = 0; n < 6; n++) {
+      const hit = placed.find((q) => left < q.l + q.w + 6 && left + tw + 6 > q.l && top < q.t + q.h + 6 && top + th + 6 > q.t);
+      if (!hit) break;
+      top = hit.t + hit.h + 8;
+    }
+    placed.push({ l: left, t: top, w: tw, h: th });
+    Object.assign(tag.style, { left: left + "px", top: top + "px" });
   });
 }
 
