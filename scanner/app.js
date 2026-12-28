@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js";
+import * as C from "./core.js?v=5";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const LS = "price-scanner-v1";
