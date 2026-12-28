@@ -78,7 +78,7 @@ const inflight = new Map();
 function priceFor(item, fresh) {
   const key = C.cacheKey(item);
   const hit = S.cache[key];
-  if (!fresh && hit && Date.now() - hit.at < 12 * 3600e3) return Promise.resolve(hit.p);
+  if (!fresh && !DEMO && hit && hit.p && hit.p.sold && Date.now() - hit.at < 12 * 3600e3) return Promise.resolve(hit.p);
   if (inflight.has(key)) return inflight.get(key);
   const job = lookupPrice(item).then((p) => {
     if (p && p.prices.length) { S.cache[key] = { at: Date.now(), p }; save(); }
