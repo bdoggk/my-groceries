@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=14";
+import * as C from "./core.js?v=15";
 
 const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
@@ -152,7 +152,7 @@ function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); 
 
 const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
 let freeMod = null;
-function free() { if (!freeMod) freeMod = import("./free.js?v=14"); return freeMod; }
+function free() { if (!freeMod) freeMod = import("./free.js?v=15"); return freeMod; }
 const bcCanvas = document.createElement("canvas");
 let bcBusy = false, lastBc = 0;
 
@@ -236,7 +236,7 @@ function showItems(items, fr, isFree) {
   fresh.forEach((it) => {
     it.id = Math.random().toString(36).slice(2); it.at = Date.now(); it.free = !!isFree;
     const pick = S.picks[C.cacheKey(it)];
-    if (pick && it.price && it.price.prices.some((x) => x.label === pick)) { it.price.main_label = pick; it.picked = true; }
+    if (pick && it.price && it.price.prices.some((x) => x.label === pick)) { it.price.main_label = pick; it.picked = true; it.variant = pick; it.variant_sure = true; it.check_tip = ""; }
   });
   shown = { items: [...keep, ...fresh], img: { w: fr.w, h: fr.h }, vid: { w: fr.vw, h: fr.vh } };
   staleMs = 0;
@@ -352,7 +352,7 @@ function openDetail(it) {
     ? `<p class="tip">${p.match === "none" ? "No exact match found." : "Close match, not exact."}${p.match_reason ? " " + esc(p.match_reason) : ""} Check the eBay sold listings before you rely on this price.</p>`
     : "";
   const rows = p && (p.prices.length || soldRow)
-    ? matchNote + soldRow + (it.free && p.prices.length > 1 ? `<h3>Which version is yours? Tap it.</h3>` : "") + p.prices.map((x) => `<button class="row pick${mp && !mp.fromSales && x.label === mp.label && (it.picked || p.prices.length === 1 || !it.free) ? " hi" : ""}" data-label="${esc(x.label)}"><span>${esc(x.label)}${it.free ? "" : ` <span class="muted small">PriceCharting</span>`}</span><b>${C.money(x.usd)}</b></button>`).join("")
+    ? matchNote + soldRow + (it.free && p.prices.length > 1 ? `<h3>${p.pickVersion ? "These versions sell for different prices. Which is yours? Tap it." : "Which version is yours? Tap it."}</h3>` : "") + p.prices.map((x) => `<button class="row pick${mp && !mp.fromSales && x.label === mp.label && (it.picked || p.prices.length === 1 || !it.free) ? " hi" : ""}" data-label="${esc(x.label)}"><span>${esc(x.label)}${it.free ? "" : ` <span class="muted small">PriceCharting</span>`}</span><b>${C.money(x.usd)}</b></button>`).join("")
     : `<p class="muted">${it.loading ? "Still checking prices…" : esc((p && p.note) || it.error || "No price found yet. eBay's sold listings show what it went for.")}</p>`;
   const sales = p && p.recent_sales.length
     ? `<h3>Sold listings checked (${p.sold ? p.sold.n : 0} of ${p.recent_sales.length} match this exact item)</h3>` + p.recent_sales.map((s) => `<div class="sale${s.matches ? "" : " no"}"><span>${s.matches ? "✓" : "✗"} ${esc(s.date)}</span><span class="st">${esc(s.title)}${!s.matches && s.why_not ? `<br><span class="why">${esc(s.why_not)}</span>` : ""}</span><b>${C.money(s.usd)}</b></div>`).join("")
@@ -380,6 +380,8 @@ function openDetail(it) {
   document.querySelectorAll("#detailBody .pick").forEach((b) => b.addEventListener("click", () => {
     if (!it.price || it.price.prices.length < 2) return;
     it.price.main_label = b.dataset.label; it.picked = true;
+    it.variant = b.dataset.label; it.variant_sure = true; it.check_tip = "";
+    if (!/normal|cheapest/i.test(b.dataset.label) && !it.search_query.toLowerCase().includes(b.dataset.label.toLowerCase())) it.search_query += " " + b.dataset.label;
     S.picks[C.cacheKey(it)] = b.dataset.label;
     addHistory(it); updateTag(it); openDetail(it);
   }));

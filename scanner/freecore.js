@@ -123,8 +123,7 @@ export function fromTcgdex(card) {
   return {
     matched: `${card.name} · ${card.set ? card.set.name : ""} ${card.localId}/${card.set && card.set.cardCount ? card.set.cardCount.official : "?"}`,
     source: "TCGplayer market price (via TCGdex)",
-    url: "", match: prices.length > 1 ? "close" : "exact",
-    match_reason: prices.length > 1 ? "This card comes in more than one version. Pick yours below." : "",
+    url: "", match: "exact", match_reason: "", pickVersion: prices.length > 1,
     prices, main_label: prices[0] ? prices[0].label : "", recent_sales: [], sold: { median: null, n: 0, checked: 0 }, other_variants: [],
     note: !prices.length && cm && cm.trend ? `No US price listed. Cardmarket trend is €${cm.trend}.` : "",
   };
@@ -139,8 +138,8 @@ export function fromScryfall(card) {
     matched: `${card.name} · ${card.set_name} #${card.collector_number}`,
     source: "TCGplayer market price (via Scryfall)",
     url: /^https:\/\/scryfall\.com\//.test(card.scryfall_uri || "") ? card.scryfall_uri.split("?")[0] : "",
-    match: card._exactPrint ? (prices.length > 1 ? "close" : "exact") : "close",
-    match_reason: card._exactPrint ? (prices.length > 1 ? "Normal and foil sell for different prices. Pick yours below." : "") : "Name matched, but not the printing. Other printings can sell for very different prices.",
+    match: card._exactPrint ? "exact" : "close", pickVersion: prices.length > 1,
+    match_reason: card._exactPrint ? "" : "Name matched, but not the printing. Other printings can sell for very different prices.",
     prices, main_label: prices[0] ? prices[0].label : "", recent_sales: [], sold: { median: null, n: 0, checked: 0 }, other_variants: [], note: "",
   };
 }
