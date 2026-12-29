@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=11";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=11";
+import * as F from "./freecore.js?v=12";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=12";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({
@@ -152,11 +152,32 @@ async function tryMagic(text, lines) {
   };
 }
 
-export async function identifyCard(text, lines) {
-  const ygo = await tryYgo(text, lines);
-  if (ygo) return ygo;
+async function tryYgoName(text, lines) {
+  if (!F.looksYgo(text)) return null;
+  for (const cand of F.nameCandidates(lines).slice(0, 3)) {
+    const j = await getJson("https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=" + encodeURIComponent(cand.text));
+    const card = j && Array.isArray(j.data) ? j.data.find((c) => F.nameScore(c.name, text) >= 0.9) : null;
+    if (!card) continue;
+    return {
+      kind: "yugioh_card", name: card.name, details: card.type || "", variant: "", variant_sure: false,
+      check_tip: "The set code is printed just under the art, on the right, like LOB-EN005. Hold it closer so it can be read.",
+      condition: "raw_card", search_query: card.name, confidence: "medium",
+      box: unionBox(linesWith(lines, card.name.split(" "))) || unionBox(lines), price: F.fromYgoCard(card),
+    };
+  }
+  return null;
+}
+
+// Finds every card it can in the frame (a few at most).
+export async function identifyCards(text, lines) {
+  const found = [];
+  const ygo = (await tryYgo(text, lines)) || (await tryYgoName(text, lines));
+  if (ygo) found.push(ygo);
   const pk = await tryPokemon(text, lines);
-  if (pk) return pk;
-  if (F.looksPokemon(text)) return null;
-  return tryMagic(text, lines);
+  if (pk) found.push(pk);
+  if (!pk && !F.looksPokemon(text)) {
+    const mg = await tryMagic(text, lines);
+    if (mg && !found.some((f) => F.nameScore(f.name, mg.name) >= 0.8)) found.push(mg);
+  }
+  return found;
 }

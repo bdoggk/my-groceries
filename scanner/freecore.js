@@ -18,6 +18,10 @@ export function findPokemonNumber(text) {
   return { localId: local, total, raw: m[0] };
 }
 
+export function looksYgo(text) {
+  return /\b(ATK|DEF)\s*\/\s*\d|\[[A-Za-z ]+\s*\/\s*[A-Za-z ]+\]|\bLEVEL\b/i.test(text);
+}
+
 export function looksPokemon(text) {
   return /\bHP\s*\d{2,3}\b|\b\d{2,3}\s*HP\b|\b(Basic|STAGE ?[12]|Trainer|Weakness|Resistance|Retreat)\b|Pok[eé]mon/i.test(text);
 }
@@ -25,15 +29,17 @@ export function looksPokemon(text) {
 // Yu-Gi-Oh set code like "LOB-EN005", "SDY-006", "MP19-EN001".
 export function findYgoSetCode(text) {
   const t = String(text || "").toUpperCase().replace(/\s*-\s*/g, "-");
-  const m = t.match(/\b([A-Z0-9]{2,5})-(EN|E|DE|FR|IT|SP|PT)?([0-9O]{3})\b/);
+  const m = t.match(/\b([A-Z0-9]{2,5})-(EN|E|DE|FR|IT|SP|PT)?([0-9OQD]{3,5})\b/);
   if (!m) return null;
-  return `${m[1]}-${m[2] || ""}${m[3].replace(/O/g, "0")}`;
+  // Text readers often see 0 as O and double a character, so keep the last 3 digits.
+  const n = m[3].replace(/[OQD]/g, "0").slice(-3);
+  return `${m[1]}-${m[2] || ""}${n}`;
 }
 
 // Magic collector line, modern frames: "0146 U" and "M21 • EN".
 export function findMagicCollector(text) {
   const t = String(text || "").toUpperCase();
-  const set = t.match(/\b([A-Z0-9]{3,5})\s*[•·.*]?\s*EN\b/);
+  const set = t.match(/\b([A-Z0-9]{3,5})\s*[^A-Z0-9\s]?\s*EN\b/);
   const num = t.match(/\b0*(\d{1,4})\s*[\/]?\s*\d{0,4}\s*[CURMLST]\b/);
   if (!set || !num) return null;
   return { set: set[1].toLowerCase(), number: String(parseInt(num[1], 10)) };
@@ -136,6 +142,21 @@ export function fromYgoSet(info) {
     url: "", match: "exact", match_reason: "",
     prices: usd > 0 ? [{ label: info.set_rarity || "This printing", usd }] : [], main_label: info.set_rarity || "This printing",
     recent_sales: [], sold: { median: null, n: 0, checked: 0 }, other_variants: [], note: "",
+  };
+}
+
+// YGOPRODeck card (name only, printing unknown) -> price result.
+export function fromYgoCard(card) {
+  const cp = (card.card_prices && card.card_prices[0]) || {};
+  const usd = Number(cp.tcgplayer_price);
+  const sets = (card.card_sets || []).filter((x) => Number(x.set_price) > 0)
+    .sort((a, b) => Number(b.set_price) - Number(a.set_price)).slice(0, 4)
+    .map((x) => ({ name: `${x.set_code} ${x.set_rarity}`, usd: Number(x.set_price), url: "" }));
+  return {
+    matched: card.name, source: "TCGplayer price (via YGOPRODeck)", url: "", match: "close",
+    match_reason: "Couldn't read the set code under the art, and the printing changes the price.",
+    prices: usd > 0 ? [{ label: "Cheapest printing", usd }] : [], main_label: "Cheapest printing",
+    recent_sales: [], sold: { median: null, n: 0, checked: 0 }, other_variants: sets, note: "",
   };
 }
 
