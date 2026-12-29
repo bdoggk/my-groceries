@@ -60,6 +60,18 @@ export function nameCandidates(lines) {
     .filter((c) => c.text.length >= 3);
 }
 
+// Two cards side by side can be read as one line ("Dark Magician Lightning Bolt"),
+// so also try each half of a long name line.
+export function namePhrases(cands) {
+  const out = [];
+  for (const c of cands) {
+    const w = c.text.split(" ");
+    out.push(c.text);
+    if (w.length >= 3) { out.push(w.slice(0, Math.ceil(w.length / 2)).join(" ")); out.push(w.slice(Math.ceil(w.length / 2)).join(" ")); }
+  }
+  return [...new Set(out)];
+}
+
 // Does an OCR'd text contain this card name (allowing small reading errors)?
 export function nameScore(cardName, text) {
   const n = norm(cardName).split(" ").filter((w) => w.length >= 2);

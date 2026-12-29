@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=12";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=12";
+import * as F from "./freecore.js?v=13";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=13";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({
@@ -137,8 +137,8 @@ async function tryMagic(text, lines) {
     if (c && c.name && F.nameScore(c.name, text) >= 0.5) { card = c; card._exactPrint = true; }
   }
   if (!card) {
-    for (const cand of F.nameCandidates(lines).slice(0, 2)) {
-      const c = await getJson("https://api.scryfall.com/cards/named?fuzzy=" + encodeURIComponent(cand.text));
+    for (const q of F.namePhrases(F.nameCandidates(lines).slice(0, 2)).slice(0, 4)) {
+      const c = await getJson("https://api.scryfall.com/cards/named?fuzzy=" + encodeURIComponent(q));
       if (c && c.object === "card" && F.nameScore(c.name, text) >= 0.7) { card = c; break; }
     }
   }
@@ -154,8 +154,8 @@ async function tryMagic(text, lines) {
 
 async function tryYgoName(text, lines) {
   if (!F.looksYgo(text)) return null;
-  for (const cand of F.nameCandidates(lines).slice(0, 3)) {
-    const j = await getJson("https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=" + encodeURIComponent(cand.text));
+  for (const q of F.namePhrases(F.nameCandidates(lines).slice(0, 2)).slice(0, 4)) {
+    const j = await getJson("https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=" + encodeURIComponent(q));
     const card = j && Array.isArray(j.data) ? j.data.find((c) => F.nameScore(c.name, text) >= 0.9) : null;
     if (!card) continue;
     return {

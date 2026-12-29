@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=12";
+import * as C from "./core.js?v=13";
 
 const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
@@ -152,7 +152,7 @@ function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); 
 
 const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
 let freeMod = null;
-function free() { if (!freeMod) freeMod = import("./free.js?v=12"); return freeMod; }
+function free() { if (!freeMod) freeMod = import("./free.js?v=13"); return freeMod; }
 const bcCanvas = document.createElement("canvas");
 let bcBusy = false, lastBc = 0;
 
