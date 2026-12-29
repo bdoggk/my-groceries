@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=15";
+import * as C from "./core.js?v=16";
 
 const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
@@ -152,7 +152,7 @@ function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); 
 
 const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
 let freeMod = null;
-function free() { if (!freeMod) freeMod = import("./free.js?v=15"); return freeMod; }
+function free() { if (!freeMod) freeMod = import("./free.js?v=16"); return freeMod; }
 const bcCanvas = document.createElement("canvas");
 let bcBusy = false, lastBc = 0;
 
@@ -184,7 +184,8 @@ function tick() {
 
   if (!useClaude()) {
     if (!bcBusy && steadyMs >= 300 && now - lastBc > 400) runBarcode();
-    if (!busy && steadyMs >= 600 && (scene > SCENE_T || (!shown && now - lastScanAt > 3000))) { runOcr(); return; }
+    const hasCard = shown && shown.items.some((i) => i.kind !== "video_game");
+    if (!busy && steadyMs >= 600 && (scene > SCENE_T || (!hasCard && now - lastScanAt > 3000))) { runOcr(); return; }
     if (!shown && !busy) setStatus(steadyMs < 600 ? "Hold steady…" : "Point at a card, or the barcode on a game");
     return;
   }
