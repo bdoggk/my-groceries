@@ -1,0 +1,160 @@
+// Free engine: everything runs on the phone, prices come from free databases.
+import * as F from "./freecore.js?v=6";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=6";
+
+const base = new URL("./vendor/", import.meta.url).href;
+prepareZXingModule({
+  overrides: { locateFile: (path, prefix) => (path.endsWith(".wasm") ? base + "zxing_reader.wasm" : prefix + path) },
+});
+
+// ---------- Barcodes (games) ----------
+export async function findBarcode(imageData) {
+  const res = await readBarcodes(imageData, { formats: ["EANUPC"], tryHarder: true, maxNumberOfSymbols: 1 });
+  const r = res.find((x) => x.isValid && /^\d{12,13}$/.test(x.text));
+  if (!r) return null;
+  const code = r.text.length === 13 && r.text.startsWith("0") ? r.text.slice(1) : r.text;
+  if (!F.validUpc(r.text)) return null;
+  const p = r.position;
+  const xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x];
+  const ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y];
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { code, box: { x, y, w: Math.max(...xs) - x, h: Math.max(16, Math.max(...ys) - y) } };
+}
+
+export function gameItem(bc) {
+  return {
+    kind: "video_game", name: "Game barcode " + bc.code, details: "UPC " + bc.code, variant: "", variant_sure: true, check_tip: "",
+    condition: "unknown", search_query: bc.code, box: bc.box, confidence: "high", upc: bc.code,
+    price: {
+      matched: "", source: "", url: F.pricechartingUpcUrl(bc.code), match: "none", match_reason: "",
+      prices: [], main_label: "", recent_sales: [], sold: { median: null, n: 0, checked: 0 }, other_variants: [],
+      note: "Free mode can't load game prices: eBay and PriceCharting block apps like this one from reading their prices. Tap below to see this exact barcode's sold prices.",
+    },
+    linkOnly: true,
+  };
+}
+
+// ---------- Text reading (cards) ----------
+let ocr = null;
+async function getOcr() {
+  if (!ocr) {
+    ocr = (async () => {
+      const T = (await import("./vendor/tesseract/tesseract.esm.min.js")).default;
+      const w = await T.createWorker("eng", 1, {
+        workerPath: base + "tesseract/worker.min.js",
+        corePath: base + "tesseract/",
+        langPath: base + "tesseract/",
+      });
+      return w;
+    })();
+  }
+  return ocr;
+}
+export function warmUp() { getOcr().catch(() => { ocr = null; }); }
+
+export async function readText(canvas) {
+  const w = await getOcr();
+  const { data } = await w.recognize(canvas, {}, { text: true, blocks: true });
+  const lines = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
+    if (!l.text || l.confidence < 30) continue;
+    const bb = l.bbox;
+    lines.push({ text: l.text.trim(), box: { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0 }, h: bb.y1 - bb.y0 });
+  }
+  return { text: data.text || "", lines };
+}
+
+// ---------- Free price databases ----------
+const memo = new Map();
+async function getJson(url) {
+  if (memo.has(url)) return memo.get(url);
+  const p = fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  memo.set(url, p);
+  const v = await p;
+  if (v == null) memo.delete(url);
+  return v;
+}
+
+function unionBox(lines) {
+  if (!lines.length) return null;
+  const x0 = Math.min(...lines.map((l) => l.box.x)), y0 = Math.min(...lines.map((l) => l.box.y));
+  const x1 = Math.max(...lines.map((l) => l.box.x + l.box.w)), y1 = Math.max(...lines.map((l) => l.box.y + l.box.h));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+function linesWith(lines, words) {
+  const ws = words.map((w) => w.toLowerCase()).filter((w) => w.length >= 3);
+  return lines.filter((l) => ws.some((w) => l.text.toLowerCase().includes(w)));
+}
+
+async function tryYgo(text, lines) {
+  const code = F.findYgoSetCode(text);
+  if (!code) return null;
+  const j = await getJson("https://db.ygoprodeck.com/api/v7/cardsetsinfo.php?setcode=" + encodeURIComponent(code));
+  if (!j || !j.name) return null;
+  const price = F.fromYgoSet(j);
+  return {
+    kind: "yugioh_card", name: j.name, details: `${j.set_name} ${j.set_code}`, variant: j.set_rarity || "", variant_sure: true, check_tip: "",
+    condition: "raw_card", search_query: `${j.name} ${j.set_code} ${j.set_rarity || ""}`.trim(), confidence: "high",
+    box: unionBox(linesWith(lines, [...j.name.split(" "), code])) || unionBox(lines), price,
+  };
+}
+
+async function tryPokemon(text, lines) {
+  const num = F.findPokemonNumber(text);
+  if (!num) return null;
+  const list = await getJson("https://api.tcgdex.net/v2/en/cards?localId=" + encodeURIComponent(num.localId));
+  if (!Array.isArray(list) || !list.length) return null;
+  const scored = list.map((c) => ({ c, s: F.nameScore(c.name, text) })).filter((x) => x.s >= 0.6).sort((a, b) => b.s - a.s).slice(0, 6);
+  if (!scored.length) return null;
+  const cards = (await Promise.all(scored.map((x) => getJson("https://api.tcgdex.net/v2/en/cards/" + encodeURIComponent(x.c.id))))).filter(Boolean);
+  const exact = cards.filter((c) => c.set && c.set.cardCount && (c.set.cardCount.official === num.total || c.set.cardCount.total === num.total));
+  const card = exact[0] || cards[0];
+  if (!card) return null;
+  const price = F.fromTcgdex(card);
+  if (!exact.length) { price.match = "close"; price.match_reason = `The number ${num.raw} didn't match a set exactly, so this may be the wrong set.`; }
+  if (exact.length > 1) {
+    price.match = "close";
+    price.match_reason = `${exact.length} sets have this card and number: ${exact.map((c) => c.set.name).join(", ")}. Check the set symbol.`;
+    price.other_variants = exact.slice(1, 5).map((c) => { const p = F.fromTcgdex(c); return { name: `${c.name} · ${c.set.name}`, usd: p.prices[0] ? p.prices[0].usd : null, url: "" }; });
+  }
+  const multi = price.prices.length > 1;
+  return {
+    kind: "pokemon_card", name: card.name, details: `${card.set ? card.set.name : ""} ${card.localId}/${num.total}`.trim(),
+    variant: multi ? "" : price.main_label, variant_sure: !multi,
+    check_tip: multi ? "Holo or reverse holo: look at whether the art or the rest of the card shines." : "",
+    condition: "raw_card", search_query: `${card.name} ${card.set ? card.set.name : ""} ${card.localId}/${num.total}`, confidence: exact.length === 1 ? "high" : "medium",
+    box: unionBox(linesWith(lines, [...card.name.split(" "), num.raw])) || unionBox(lines), price,
+  };
+}
+
+async function tryMagic(text, lines) {
+  let card = null;
+  const col = F.findMagicCollector(text);
+  if (col) {
+    const c = await getJson(`https://api.scryfall.com/cards/${encodeURIComponent(col.set)}/${encodeURIComponent(col.number)}`);
+    if (c && c.name && F.nameScore(c.name, text) >= 0.5) { card = c; card._exactPrint = true; }
+  }
+  if (!card) {
+    for (const cand of F.nameCandidates(lines).slice(0, 2)) {
+      const c = await getJson("https://api.scryfall.com/cards/named?fuzzy=" + encodeURIComponent(cand.text));
+      if (c && c.object === "card" && F.nameScore(c.name, text) >= 0.7) { card = c; break; }
+    }
+  }
+  if (!card) return null;
+  const price = F.fromScryfall(card);
+  return {
+    kind: "magic_card", name: card.name, details: `${card.set_name} #${card.collector_number}`, variant: price.prices.length === 1 ? price.prices[0].label : "",
+    variant_sure: !!card._exactPrint && price.prices.length === 1, check_tip: price.prices.length > 1 ? "Foil cards are shiny all over." : card._exactPrint ? "" : "The set symbol and number at the bottom tell the printing.",
+    condition: "raw_card", search_query: `${card.name} ${card.set_name}`, confidence: card._exactPrint ? "high" : "medium",
+    box: unionBox(linesWith(lines, card.name.split(" "))) || unionBox(lines), price,
+  };
+}
+
+export async function identifyCard(text, lines) {
+  const ygo = await tryYgo(text, lines);
+  if (ygo) return ygo;
+  const pk = await tryPokemon(text, lines);
+  if (pk) return pk;
+  if (F.looksPokemon(text)) return null;
+  return tryMagic(text, lines);
+}

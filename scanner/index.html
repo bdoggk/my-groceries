@@ -33,16 +33,17 @@
   #status { pointer-events: none; background: rgba(0,0,0,.6); padding: 7px 12px; border-radius: 999px; font-size: 14px; }
   .chip { pointer-events: auto; background: rgba(0,0,0,.6); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 14px; margin-left: auto; }
   .chip.on { border-color: var(--acc); color: var(--acc); }
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 24px calc(env(safe-area-inset-bottom) + 16px); display: flex; justify-content: space-between; align-items: center; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
-  .round { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 22px; }
-  #scanBtn { width: 74px; height: 74px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.2); color: #fff; font: 600 15px -apple-system, sans-serif; }
-  #scanBtn:active { background: rgba(255,255,255,.45); }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 14px 24px calc(env(safe-area-inset-bottom) + 16px); display: flex; justify-content: space-between; pointer-events: none; align-items: center; background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+  .round { pointer-events: auto; width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 22px; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 86vh; overflow-y: auto; background: var(--bg); border-radius: 20px 20px 0 0; padding: 18px 18px calc(env(safe-area-inset-bottom) + 22px); box-shadow: 0 -10px 40px rgba(0,0,0,.6); z-index: 5; }
   .sheet h2 { margin: 0 0 4px; font-size: 22px; }
   .sheet h3 { margin: 18px 0 6px; font-size: 15px; color: var(--mut); font-weight: 600; }
   .x { float: right; background: #2a2f36; color: #fff; border: 0; border-radius: 999px; width: 32px; height: 32px; font-size: 16px; }
   .row { display: flex; justify-content: space-between; padding: 10px 12px; background: #1b1f25; border-radius: 10px; margin-top: 6px; }
   .row.hi { outline: 2px solid var(--acc); }
+  button.row { width: 100%; border: 0; color: #fff; font: inherit; text-align: left; }
+  .pl2 { color: var(--acc); font-weight: 600; }
+  ul { padding-left: 20px; } ul li { margin: 6px 0; }
   .row b { color: var(--acc); }
   a.row { color: #fff; text-decoration: none; }
   .row.ov span { padding-right: 10px; }
@@ -70,11 +71,10 @@
 <div id="ov"></div>
 <div id="camOff" hidden><p id="camMsg"></p><button class="btn primary" id="camOn" style="max-width:260px">Turn on camera</button></div>
 
-<div id="top"><div id="status" hidden></div><button class="chip" id="autoChip">Auto ●</button></div>
+<div id="top"><div id="status" hidden></div><button class="chip on" id="modeChip">Free mode</button></div>
 
 <div id="bar">
   <button class="round" id="histBtn" aria-label="History and search">☰</button>
-  <button id="scanBtn" aria-label="Scan now">Scan</button>
   <button class="round" id="setBtn" aria-label="Settings">⚙︎</button>
 </div>
 <div id="toast" hidden></div>
@@ -92,9 +92,11 @@
   <button class="x" data-close aria-label="Close">✕</button>
   <h2>Settings</h2>
   <label class="f">Claude API key (stays on this phone)<input type="password" id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label>
-  <h3>How it reads items</h3>
+  <h3>Mode</h3>
+  <label class="radio"><input type="radio" name="mode" value="free"> Free: reads cards and game barcodes on your phone, no cost</label>
+  <label class="radio"><input type="radio" name="mode" value="claude"> Claude: also reads games from the front and checks eBay sold listings, uses your Claude credits</label>
+  <h3>Claude model (Claude mode only)</h3>
   <div id="models"></div>
-  <label class="radio"><input type="checkbox" id="autoIn"> Scan by itself when the camera holds still</label>
   <label class="f">PriceCharting API token (optional, paid PriceCharting plan)<input type="password" id="pcIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty if you don't have one"></label>
   <p class="muted small">With a token, prices come straight from PriceCharting, faster and with less Claude use. Without one, Claude reads PriceCharting's and eBay's public sold pages for you.</p>
   <button class="btn primary" id="saveSet">Save</button>
@@ -104,10 +106,22 @@
   <button class="btn" id="clearCache">Clear saved prices and history</button>
 </section>
 
-<section class="sheet" id="setup" hidden>
+<section class="sheet" id="intro" hidden>
   <h2>Price Scanner</h2>
-  <p>Point your camera at a video game or trading card. When you hold still, it reads the item and shows what it recently sold for on eBay, right over it.</p>
-  <p class="muted small">It uses Claude to read items, so it needs your own Claude API key. Each scan costs a little from your Claude account.</p>
+  <p>Point your camera at a trading card and hold still. The price shows up over it by itself.</p>
+  <ul class="small">
+    <li><b>Pokémon, Magic and Yu-Gi-Oh cards:</b> it reads the name and card number and shows the TCGplayer market price.</li>
+    <li><b>Video games:</b> point at the barcode on the back of the case, then tap the tag to see eBay sold prices for that exact barcode.</li>
+  </ul>
+  <p class="muted small">Free mode costs nothing and runs on your phone. The first start downloads the text reader (about 7 MB), so use Wi-Fi.</p>
+  <button class="btn primary" id="introOk">Start</button>
+  <button class="btn" id="introClaude">Use Claude mode instead (costs credits)</button>
+</section>
+
+<section class="sheet" id="setup" hidden>
+  <h2>Claude mode</h2>
+  <p>Claude mode reads games from the front, tells versions apart and checks recent eBay sold listings.</p>
+  <p class="muted small">It needs your own Claude API key, and each new item costs a little from your Claude account.</p>
   <ol class="small">
     <li>Sign in at <a href="https://platform.claude.com/" target="_blank" rel="noopener">platform.claude.com</a> and add some credits under Billing.</li>
     <li>Open <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener">API keys</a>, tap Create key, and copy it.</li>
@@ -115,9 +129,9 @@
   </ol>
   <input type="password" id="setupKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
   <button class="btn primary" id="saveKey">Save key</button>
-  <button class="btn" data-close>Not now</button>
+  <button class="btn" data-close>Stay in free mode</button>
 </section>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>

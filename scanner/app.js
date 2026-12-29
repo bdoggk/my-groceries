@@ -1,13 +1,14 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=5";
+import * as C from "./core.js?v=6";
 
-const DEMO = new URLSearchParams(location.search).has("demo");
+const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
 const S = Object.assign(
-  { key: "", model: C.DEFAULT_MODEL, pc: "", auto: true, spent: 0, history: [], cache: {} },
+  { key: "", mode: "free", model: C.DEFAULT_MODEL, pc: "", spent: 0, history: [], cache: {}, picks: {}, seenIntro: false },
   safeParse(localStorage.getItem(LS))
 );
 if (!C.MODELS[S.model]) S.model = C.DEFAULT_MODEL;
+if (!S.picks) S.picks = {};
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function save() {
   const keys = Object.keys(S.cache);
@@ -51,7 +52,7 @@ async function callClaude(params) {
 }
 
 async function identify(b64, w, h) {
-  if (DEMO) return demoIdentify(w, h);
+  if (DEMO && DEMO !== "free") return demoIdentify(w, h);
   const params = {
     max_tokens: 4000,
     system: C.ID_SYSTEM,
@@ -89,7 +90,7 @@ function priceFor(item, fresh) {
 }
 
 async function lookupPrice(item) {
-  if (DEMO) return demoPrice(item);
+  if (DEMO && DEMO !== "free") return demoPrice(item);
   const q = C.priceQuery(item);
   if (S.pc) {
     try {
@@ -135,7 +136,7 @@ async function startCamera() {
   $("#camOff").hidden = true;
   try {
     let stream;
-    if (DEMO) stream = demoStream();
+    if (DEMO) stream = DEMO === "free" ? freeDemoStream() : demoStream();
     else stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     video.srcObject = stream;
     await video.play();
@@ -149,6 +150,22 @@ async function startCamera() {
 
 function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); }
 
+const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
+let freeMod = null;
+function free() { if (!freeMod) freeMod = import("./free.js?v=6"); return freeMod; }
+const bcCanvas = document.createElement("canvas");
+let bcBusy = false, lastBc = 0;
+
+function grab(canvas, maxEdge) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.min(1, maxEdge / Math.max(vw, vh));
+  const w = Math.round(vw * s), h = Math.round(vh * s);
+  canvas.width = w; canvas.height = h;
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.drawImage(video, 0, 0, w, h);
+  return { w, h, vw, vh, g };
+}
+
 function tick() {
   if (!video.videoWidth || document.hidden) return;
   const cur = thumb();
@@ -156,36 +173,89 @@ function tick() {
   prevThumb = cur;
   steadyMs = motion < MOTION_T ? steadyMs + TICK : 0;
   const scene = C.frameDiff(cur, scanThumb);
+  const now = Date.now();
 
   if (shown) {
     if (scene > SCENE_T) { staleMs += TICK; if (staleMs > 450) clearOverlays(); }
     else staleMs = 0;
     ov.classList.toggle("dim", motion >= MOTION_T);
   }
+  if (sheetOpen()) return;
 
-  if (!S.key && !DEMO) { setStatus("Add your Claude API key in Settings to start"); return; }
+  if (!useClaude()) {
+    if (!bcBusy && steadyMs >= 300 && now - lastBc > 400) runBarcode();
+    if (!busy && steadyMs >= 600 && (scene > SCENE_T || (!shown && now - lastScanAt > 3000))) { runOcr(); return; }
+    if (!shown && !busy) setStatus(steadyMs < 600 ? "Hold steady…" : "Point at a card, or the barcode on a game");
+    return;
+  }
   if (busy) return;
-  if (!S.auto) { setStatus(shown ? "" : "Tap Scan when an item is in view"); return; }
-  if (scene > SCENE_T && steadyMs >= 650 && Date.now() - lastScanAt > 2000 && !sheetOpen()) { scan(); return; }
+  if (scene > SCENE_T && steadyMs >= 650 && now - lastScanAt > 2000) { scan(); return; }
   if (!shown) setStatus(steadyMs < 650 && scene > SCENE_T ? "Hold steady…" : "Point at a game or card");
   else setStatus("");
 }
 
+async function runBarcode() {
+  bcBusy = true; lastBc = Date.now();
+  try {
+    const f = await free();
+    const fr = grab(bcCanvas, 1280);
+    const bc = await f.findBarcode(fr.g.getImageData(0, 0, fr.w, fr.h));
+    if (bc && !(shown && shown.items.some((i) => i.upc === bc.code))) {
+      scanThumb = thumb();
+      showItems([f.gameItem(bc)], fr, true);
+    }
+  } catch (e) { console.warn("barcode", e); }
+  finally { bcBusy = false; }
+}
+
+async function runOcr() {
+  busy = true; lastScanAt = Date.now();
+  const st = thumb();
+  if (!shown) setStatus("Reading…", true);
+  try {
+    const f = await free();
+    const fr = grab(big, 1280);
+    const { text, lines } = await f.readText(big);
+    const it = text.trim() ? await f.identifyCard(text, lines) : null;
+    if (it) { scanThumb = st; showItems([it], fr, true); }
+    else { scanThumb = st; if (!shown) setStatus("No card found yet. Get closer so the name and number fill more of the screen."); }
+  } catch (e) {
+    console.warn("ocr", e);
+    toast(/fetch|network|load/i.test(String(e && e.message)) ? "The text reader needs internet the first time it starts." : "The text reader hit a problem. Trying again.");
+  } finally { busy = false; }
+}
+
+function showItems(items, fr, isFree) {
+  const fresh = items;
+  // In free mode a barcode (game) and a card can both be on screen: keep the other kind.
+  const keep = isFree && shown && shown.img.w === fr.w ? shown.items.filter((i) => i.free && (i.kind === "video_game") !== (items[0].kind === "video_game")) : [];
+  fresh.forEach((it) => {
+    it.id = Math.random().toString(36).slice(2); it.at = Date.now(); it.free = !!isFree;
+    const pick = S.picks[C.cacheKey(it)];
+    if (pick && it.price && it.price.prices.some((x) => x.label === pick)) { it.price.main_label = pick; it.picked = true; }
+  });
+  shown = { items: [...keep, ...fresh], img: { w: fr.w, h: fr.h }, vid: { w: fr.vw, h: fr.vh } };
+  staleMs = 0;
+  renderOverlays();
+  setStatus("");
+  fresh.forEach((it) => {
+    if (it.free) { addHistory(it); return; }
+    it.loading = true;
+    priceFor(it).then((p) => { it.price = p; }).catch((e) => { it.error = C.friendlyError(e); })
+      .finally(() => { it.loading = false; updateTag(it); addHistory(it); });
+  });
+}
+
 async function scan() {
   if (busy || !video.videoWidth) return;
-  if (!S.key && !DEMO) { openSheet("#setup"); return; }
   busy = true; lastScanAt = Date.now();
   setStatus("Looking…", true);
-  const vw = video.videoWidth, vh = video.videoHeight;
-  const s = Math.min(1, 1024 / Math.max(vw, vh));
-  const w = Math.round(vw * s), h = Math.round(vh * s);
-  big.width = w; big.height = h;
-  big.getContext("2d").drawImage(video, 0, 0, w, h);
+  const fr = grab(big, 1024);
   const b64 = big.toDataURL("image/jpeg", 0.8).split(",")[1];
   scanThumb = thumb();
   let items;
   try {
-    items = await identify(b64, w, h);
+    items = await identify(b64, fr.w, fr.h);
   } catch (e) {
     busy = false;
     toast(C.friendlyError(e));
@@ -196,16 +266,7 @@ async function scan() {
   }
   busy = false;
   if (!items.length) { clearOverlays(); setStatus("No game or card found. Move closer."); return; }
-  items.forEach((it) => { it.id = Math.random().toString(36).slice(2); it.at = Date.now(); });
-  shown = { items, img: { w, h }, vid: { w: vw, h: vh } };
-  staleMs = 0;
-  renderOverlays();
-  setStatus("");
-  items.forEach((it) => {
-    it.loading = true;
-    priceFor(it).then((p) => { it.price = p; }).catch((e) => { it.error = C.friendlyError(e); })
-      .finally(() => { it.loading = false; updateTag(it); addHistory(it); });
-  });
+  showItems(items, fr, false);
 }
 
 // ---------- Overlays ----------
@@ -247,8 +308,15 @@ function renderOverlays() {
 function priceLine(it) {
   if (it.loading) return `<span class="spin"></span> Checking eBay sold…`;
   if (it.error) return `<span class="muted">${esc(it.error)}</span>`;
+  if (it.linkOnly) return `<span class="pl2">Tap for eBay sold prices →</span>`;
   const mp = C.mainPrice(it.price);
-  if (!mp) return `<span class="muted">No matching sales found. Tap for eBay</span>`;
+  if (!mp) return `<span class="muted">No price found. Tap for eBay</span>`;
+  const ps = it.price.prices;
+  if (ps.length > 1 && !it.picked && !mp.fromSales) {
+    const lo = Math.min(...ps.map((x) => x.usd)), hi = Math.max(...ps.map((x) => x.usd));
+    return `<b class="price">${C.money(lo)}–${C.money(hi)}</b> <span class="warn">tap to pick version</span>`;
+  }
+  if (it.free) return `<b class="price">${C.money(mp.usd)}</b> <span class="muted">${esc(mp.label)}</span>`;
   const unsure = it.price.match !== "exact" ? ` <span class="warn">· close match</span>` : "";
   return `<b class="price">${C.money(mp.usd)}</b> <span class="muted">${esc(mp.label)}</span>${unsure}`;
 }
@@ -280,7 +348,7 @@ function openDetail(it) {
     ? `<p class="tip">${p.match === "none" ? "No exact match found." : "Close match, not exact."}${p.match_reason ? " " + esc(p.match_reason) : ""} Check the eBay sold listings before you rely on this price.</p>`
     : "";
   const rows = p && (p.prices.length || soldRow)
-    ? matchNote + soldRow + p.prices.map((x) => `<div class="row${mp && !mp.fromSales && x.label === mp.label ? " hi" : ""}"><span>${esc(x.label)} <span class="muted small">PriceCharting</span></span><b>${C.money(x.usd)}</b></div>`).join("")
+    ? matchNote + soldRow + (it.free && p.prices.length > 1 ? `<h3>Which version is yours? Tap it.</h3>` : "") + p.prices.map((x) => `<button class="row pick${mp && !mp.fromSales && x.label === mp.label && (it.picked || p.prices.length === 1 || !it.free) ? " hi" : ""}" data-label="${esc(x.label)}"><span>${esc(x.label)}${it.free ? "" : ` <span class="muted small">PriceCharting</span>`}</span><b>${C.money(x.usd)}</b></button>`).join("")
     : `<p class="muted">${it.loading ? "Still checking prices…" : esc((p && p.note) || it.error || "No price found yet. eBay's sold listings show what it went for.")}</p>`;
   const sales = p && p.recent_sales.length
     ? `<h3>Sold listings checked (${p.sold ? p.sold.n : 0} of ${p.recent_sales.length} match this exact item)</h3>` + p.recent_sales.map((s) => `<div class="sale${s.matches ? "" : " no"}"><span>${s.matches ? "✓" : "✗"} ${esc(s.date)}</span><span class="st">${esc(s.title)}${!s.matches && s.why_not ? `<br><span class="why">${esc(s.why_not)}</span>` : ""}</span><b>${C.money(s.usd)}</b></div>`).join("")
@@ -291,7 +359,11 @@ function openDetail(it) {
         return o.url ? `<a class="row ov" href="${esc(o.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="row ov">${inner}</div>`;
       }).join("")
     : "";
-  const src = p && p.source ? `<p class="muted small">From ${esc(p.source)}${p.matched ? ": " + esc(p.matched) : ""}. The sold median uses only listings checked as the same title, version and condition. PriceCharting prices are built from eBay sold listings.${p.note ? " " + esc(p.note) : ""}</p>` : "";
+  const src = p && p.source
+    ? (it.free
+      ? `<p class="muted small">From ${esc(p.source)}${p.matched ? ": " + esc(p.matched) : ""}. This is what the card sells for on TCGplayer, not a check of eBay sold listings.${p.note ? " " + esc(p.note) : ""}</p>`
+      : `<p class="muted small">From ${esc(p.source)}${p.matched ? ": " + esc(p.matched) : ""}. The sold median uses only listings checked as the same title, version and condition. PriceCharting prices are built from eBay sold listings.${p.note ? " " + esc(p.note) : ""}</p>`)
+    : (p && p.note ? `<p class="muted small">${esc(p.note)}</p>` : "");
   $("#detailBody").innerHTML = `
     <h2>${esc(it.name)}</h2>
     <p class="muted">${esc([it.details, COND[it.condition]].filter(Boolean).join(" · "))}${it.confidence === "low" ? ` · <span class="warn">not sure it read this right</span>` : ""}</p>
@@ -299,8 +371,14 @@ function openDetail(it) {
     ${it.variant_sure === false && it.check_tip ? `<p class="tip">To tell the version: ${esc(it.check_tip)}</p>` : ""}
     ${rows}${sales}${others}${src}
     <a class="btn primary" href="${esc(C.ebaySoldUrl(q))}" target="_blank" rel="noopener">See eBay sold listings</a>
-    ${p && p.url ? `<a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open ${esc(p.source || "source")} page</a>` : ""}
-    ${S.key || S.pc || DEMO ? `<button class="btn" id="again">Look up price again</button>` : ""}`;
+    ${p && p.url ? `<a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open ${esc(it.linkOnly ? "PriceCharting" : (p.source || "source").replace(/ \(via.*\)$/, "").replace(/^TCGplayer market price/, "Scryfall"))} page</a>` : ""}
+    ${!it.free && (S.key || S.pc || DEMO) ? `<button class="btn" id="again">Look up price again</button>` : ""}`;
+  document.querySelectorAll("#detailBody .pick").forEach((b) => b.addEventListener("click", () => {
+    if (!it.price || it.price.prices.length < 2) return;
+    it.price.main_label = b.dataset.label; it.picked = true;
+    S.picks[C.cacheKey(it)] = b.dataset.label;
+    addHistory(it); updateTag(it); openDetail(it);
+  }));
   const again = $("#again");
   if (again) again.addEventListener("click", () => {
     it.loading = true; it.error = ""; updateTag(it); openDetail(it);
@@ -311,7 +389,7 @@ function openDetail(it) {
 }
 
 function addHistory(it) {
-  const entry = { id: it.id, at: it.at || Date.now(), kind: it.kind, name: it.name, details: it.details, variant: it.variant || "", variant_sure: it.variant_sure, check_tip: it.check_tip || "", condition: it.condition, search_query: it.search_query, confidence: it.confidence, price: it.price || null };
+  const entry = { id: it.id, at: it.at || Date.now(), kind: it.kind, name: it.name, details: it.details, variant: it.variant || "", variant_sure: it.variant_sure, check_tip: it.check_tip || "", condition: it.condition, search_query: it.search_query, confidence: it.confidence, price: it.price || null, free: !!it.free, linkOnly: !!it.linkOnly, upc: it.upc || "", picked: !!it.picked };
   S.history = [entry, ...S.history.filter((h) => h.id !== it.id)];
   save();
   if (!$("#history").hidden) renderHistory();
@@ -346,7 +424,7 @@ $("#searchForm").addEventListener("submit", (e) => {
 function fillSettings() {
   $("#keyIn").value = S.key;
   $("#pcIn").value = S.pc;
-  $("#autoIn").checked = S.auto;
+  document.querySelectorAll('input[name="mode"]').forEach((r) => { r.checked = r.value === S.mode; });
   $("#models").innerHTML = Object.entries(C.MODELS).map(([id, m]) => `<label class="radio"><input type="radio" name="model" value="${id}" ${S.model === id ? "checked" : ""}> ${esc(m.label)}</label>`).join("");
   $("#spent").textContent = "$" + S.spent.toFixed(2);
 }
@@ -354,10 +432,13 @@ $("#setBtn").addEventListener("click", () => { fillSettings(); openSheet("#setti
 $("#saveSet").addEventListener("click", () => {
   S.key = $("#keyIn").value.trim();
   S.pc = $("#pcIn").value.trim();
-  S.auto = $("#autoIn").checked;
+  const md = document.querySelector('input[name="mode"]:checked');
+  if (md) S.mode = md.value;
+  if (S.mode === "claude" && !S.key) { S.mode = "free"; toast("Claude mode needs a Claude API key, so free mode stays on."); }
   const m = document.querySelector('input[name="model"]:checked');
   if (m) S.model = m.value;
-  save(); syncAuto(); closeSheets(); scanThumb = null;
+  save(); syncAuto(); closeSheets(); scanThumb = null; clearOverlays();
+  if (!useClaude()) free().then((f) => f.warmUp());
   toast("Saved");
 });
 $("#resetSpent").addEventListener("click", () => { S.spent = 0; save(); fillSettings(); });
@@ -365,13 +446,14 @@ $("#clearCache").addEventListener("click", () => { S.cache = {}; S.history = [];
 $("#saveKey").addEventListener("click", () => {
   const k = $("#setupKey").value.trim();
   if (!k) return;
-  S.key = k; save(); closeSheets(); scanThumb = null; toast("Key saved. Point the camera at a game or card.");
+  S.key = k; S.mode = "claude"; save(); syncAuto(); closeSheets(); scanThumb = null; toast("Key saved. Claude mode is on.");
 });
 
 // Scan button and auto chip
-$("#scanBtn").addEventListener("click", () => { scanThumb = null; scan(); });
-$("#autoChip").addEventListener("click", () => { S.auto = !S.auto; save(); syncAuto(); toast(S.auto ? "Auto scan on" : "Auto scan off. Tap Scan to check an item."); });
-function syncAuto() { $("#autoChip").textContent = S.auto ? "Auto ●" : "Auto ○"; $("#autoChip").classList.toggle("on", S.auto); }
+function syncAuto() { $("#modeChip").textContent = useClaude() ? "Claude mode" : "Free mode"; }
+$("#modeChip").addEventListener("click", () => { fillSettings(); openSheet("#settings"); });
+$("#introOk").addEventListener("click", () => { S.seenIntro = true; save(); closeSheets(); });
+$("#introClaude").addEventListener("click", () => { S.seenIntro = true; save(); openSheet("#setup"); });
 
 $("#camOn").addEventListener("click", startCamera);
 
@@ -409,6 +491,16 @@ function demoStream() {
   draw(); setInterval(draw, 200);
   return c.captureStream(10);
 }
+function freeDemoStream() {
+  const c = document.createElement("canvas");
+  c.width = 1280; c.height = 720;
+  const g = c.getContext("2d");
+  const img = new Image();
+  img.src = "./test-scene.png";
+  const draw = () => { g.fillStyle = "#777"; g.fillRect(0, 0, 1280, 720); if (img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 1280, 720); };
+  draw(); setInterval(draw, 200);
+  return c.captureStream(10);
+}
 async function demoIdentify(w, h) {
   await new Promise((r) => setTimeout(r, 600));
   const k = w / 1280;
@@ -426,7 +518,8 @@ async function demoPrice(item) {
 
 // ---------- Start ----------
 syncAuto();
-if (!S.key && !DEMO) openSheet("#setup");
+if (!S.seenIntro && !DEMO) openSheet("#intro");
+if (!useClaude()) free().then((f) => f.warmUp()).catch(() => {});
 startCamera();
 setInterval(tick, TICK);
 if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("./sw.js").catch(() => {});
