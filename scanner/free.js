@@ -18,7 +18,7 @@ export async function findBarcode(imageData) {
   const xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x];
   const ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y];
   const x = Math.min(...xs), y = Math.min(...ys);
-  return { code, box: { x, y, w: Math.max(...xs) - x, h: Math.max(16, Math.max(...ys) - y) } };
+  return { code, pos: p, box: { x, y, w: Math.max(...xs) - x, h: Math.max(16, Math.max(...ys) - y) } };
 }
 
 export function gameItem(bc) {

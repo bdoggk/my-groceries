@@ -200,6 +200,7 @@ async function runBarcode() {
     const f = await free();
     const fr = grab(bcCanvas, 1280);
     const bc = await f.findBarcode(fr.g.getImageData(0, 0, fr.w, fr.h));
+    if (bc && DEMO) $("#dbg").textContent = "bc " + JSON.stringify(bc.box) + " raw " + JSON.stringify(bc.pos) + " frame " + fr.w + "x" + fr.h;
     if (bc && !(shown && shown.items.some((i) => i.upc === bc.code))) {
       scanThumb = thumb();
       showItems([f.gameItem(bc)], fr, true);
