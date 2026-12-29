@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=16";
+import * as C from "./core.js?v=17";
 
 const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
@@ -138,6 +138,12 @@ async function startCamera() {
     let stream;
     if (DEMO) stream = DEMO === "free" ? freeDemoStream() : demoStream();
     else stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (!DEMO) {
+      // Ask for steady autofocus where the phone lets a web app choose it.
+      const tr = stream.getVideoTracks()[0];
+      const caps = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+      if (caps.focusMode && caps.focusMode.includes("continuous")) tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+    }
     video.srcObject = stream;
     await video.play();
   } catch (e) {
@@ -152,9 +158,9 @@ function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); 
 
 const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
 let freeMod = null;
-function free() { if (!freeMod) freeMod = import("./free.js?v=16"); return freeMod; }
+function free() { if (!freeMod) freeMod = import("./free.js?v=17"); return freeMod; }
 const bcCanvas = document.createElement("canvas");
-let bcBusy = false, lastBc = 0;
+let bcBusy = false, lastBc = 0, bcFails = 0, lookingSince = Date.now();
 
 function grab(canvas, maxEdge) {
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -183,10 +189,11 @@ function tick() {
   if (sheetOpen()) return;
 
   if (!useClaude()) {
-    if (!bcBusy && steadyMs >= 300 && now - lastBc > 400) runBarcode();
+    // Barcode stripes look like motion to the steadiness check, so read barcodes all the time.
+    if (!bcBusy && now - lastBc > 300) runBarcode();
     const hasCard = shown && shown.items.some((i) => i.kind !== "video_game");
     if (!busy && steadyMs >= 600 && (scene > SCENE_T || (!hasCard && now - lastScanAt > 3000))) { runOcr(); return; }
-    if (!shown && !busy) setStatus(steadyMs < 600 ? "Hold steady…" : "Point at a card, or the barcode on a game");
+    if (!shown && !busy) setStatus(now - lookingSince > 6000 ? "For a barcode: hold the phone about 6 inches away, barcode in the middle, until the lines look sharp" : steadyMs < 600 ? "Hold steady…" : "Point at a card, or the barcode on a game");
     return;
   }
   if (busy) return;
@@ -199,15 +206,22 @@ async function runBarcode() {
   bcBusy = true; lastBc = Date.now();
   try {
     const f = await free();
-    const fr = grab(bcCanvas, 1280);
+    // Read at full detail, then place the box in the same 1280-wide frame the card reader uses.
+    const fr = grab(bcCanvas, 1920);
     const bc = await f.findBarcode(fr.g.getImageData(0, 0, fr.w, fr.h));
-    if (bc && DEMO) $("#dbg").textContent = "bc " + JSON.stringify(bc.box) + " raw " + JSON.stringify(bc.pos) + " frame " + fr.w + "x" + fr.h;
+    bcFails = 0;
+    if (bc && DEMO) $("#dbg").textContent = "bc pass " + bc.pass + " " + JSON.stringify(bc.box) + " frame " + fr.w + "x" + fr.h;
     if (bc && !(shown && shown.items.some((i) => i.upc === bc.code))) {
+      const s = Math.min(1, 1280 / Math.max(fr.vw, fr.vh));
+      const w = Math.round(fr.vw * s), h = Math.round(fr.vh * s), k = w / fr.w;
+      bc.box = { x: bc.box.x * k, y: bc.box.y * k, w: bc.box.w * k, h: bc.box.h * k };
       scanThumb = thumb();
-      showItems([f.gameItem(bc)], fr, true);
+      showItems([f.gameItem(bc)], { w, h, vw: fr.vw, vh: fr.vh }, true);
     }
-  } catch (e) { console.warn("barcode", e); }
-  finally { bcBusy = false; }
+  } catch (e) {
+    console.warn("barcode", e);
+    if (++bcFails === 3) toast("The barcode reader didn't start. Check your internet, then close and reopen the app.");
+  } finally { bcBusy = false; }
 }
 
 async function runOcr() {
@@ -275,7 +289,7 @@ async function scan() {
 }
 
 // ---------- Overlays ----------
-function clearOverlays() { shown = null; ov.innerHTML = ""; ov.classList.remove("dim"); }
+function clearOverlays() { lookingSince = Date.now(); shown = null; ov.innerHTML = ""; ov.classList.remove("dim"); }
 
 function renderOverlays() {
   ov.innerHTML = "";

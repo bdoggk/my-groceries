@@ -174,3 +174,50 @@ export function fromYgoCard(card) {
 export function pricechartingUpcUrl(upc) {
   return "https://www.pricecharting.com/search-products?type=prices&q=" + encodeURIComponent(upc);
 }
+
+// ---------- Image helpers for barcodes (pure, on ImageData-like objects) ----------
+export function cropCenter(img, fx, fy) {
+  const cw = Math.round(img.width * fx), ch = Math.round(img.height * fy);
+  const x0 = (img.width - cw) >> 1, y0 = (img.height - ch) >> 1;
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  for (let y = 0; y < ch; y++) out.set(img.data.subarray(((y0 + y) * img.width + x0) * 4, ((y0 + y) * img.width + x0 + cw) * 4), y * cw * 4);
+  return { width: cw, height: ch, data: out };
+}
+// Gray, stretch contrast, then sharpen, so a soft or dim barcode turns crisp black and white.
+export function enhance(img, amount = 1.5) {
+  const { width: w, height: h, data: d } = img, n = w * h;
+  const g = new Float32Array(n);
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) { const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; g[i] = v; hist[v]++; }
+  let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > n * 0.02) { lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > n * 0.02) { hi = v; break; } }
+  const span = Math.max(16, hi - lo);
+  // box blur radius 2 (separable) for the unsharp mask
+  const tmp = new Float32Array(n), bl = new Float32Array(n), r = 2, k = 2 * r + 1;
+  for (let y = 0; y < h; y++) { let s = 0; const o = y * w;
+    for (let x = -r; x <= r; x++) s += g[o + Math.min(w - 1, Math.max(0, x))];
+    for (let x = 0; x < w; x++) { tmp[o + x] = s / k; s += g[o + Math.min(w - 1, x + r + 1)] - g[o + Math.max(0, x - r)]; } }
+  for (let x = 0; x < w; x++) { let s = 0;
+    for (let y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+    for (let y = 0; y < h; y++) { bl[y * w + x] = s / k; s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; } }
+  const out = new Uint8ClampedArray(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = ((g[i] + amount * (g[i] - bl[i])) - lo) * 255 / span;
+    out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = v; out[i * 4 + 3] = 255;
+  }
+  return { width: w, height: h, data: out };
+}
+export function scaleImage(img, maxEdge) {
+  const s = Math.min(1, maxEdge / Math.max(img.width, img.height));
+  const w = Math.round(img.width * s), h = Math.round(img.height * s), out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sx = (x + 0.5) / s - 0.5, sy = (y + 0.5) / s - 0.5, x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy));
+    const x1 = Math.min(img.width - 1, x0 + 1), y1 = Math.min(img.height - 1, y0 + 1), fx = sx - x0, fy = sy - y0;
+    for (let c = 0; c < 4; c++) {
+      const a = img.data[(y0 * img.width + x0) * 4 + c], b = img.data[(y0 * img.width + x1) * 4 + c], cc = img.data[(y1 * img.width + x0) * 4 + c], dd = img.data[(y1 * img.width + x1) * 4 + c];
+      out[(y * w + x) * 4 + c] = (a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + dd * fx) * fy;
+    } }
+  return { width: w, height: h, data: out };
+}

@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=16";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=16";
+import * as F from "./freecore.js?v=17";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=17";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({
@@ -8,19 +8,39 @@ prepareZXingModule({
 });
 
 // ---------- Barcodes (games) ----------
-export async function findBarcode(imageData) {
-  const res = await readBarcodes(imageData, { formats: ["EANUPC"], tryHarder: true, maxNumberOfSymbols: 1 });
-  const r = res.find((x) => x.isValid && /^\d{12,13}$/.test(x.text));
-  if (!r) return null;
-  const code = r.text.length === 13 && r.text.startsWith("0") ? r.text.slice(1) : r.text;
-  if (!F.validUpc(r.text)) return null;
-  const p = r.position;
-  const xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x];
-  const ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y];
-  const x = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(...xs) - x;
-  // A 1D barcode is found along one line, so give the box the barcode's usual height.
-  const h = Math.max(y1 - y0, w * 0.45), cy = (y0 + y1) / 2;
-  return { code, pos: p, box: { x, y: cy - h / 2, w, h } };
+// A phone frame is tried several ways, cheapest first: the whole frame shrunk, the middle at full
+// detail, then the middle sharpened with a fixed black/white cut, which reads soft or dim barcodes.
+let bcPass = 0;
+export async function findBarcode(full) {
+  const portrait = full.height >= full.width;
+  const fx = portrait ? 0.85 : 0.6, fy = portrait ? 0.45 : 0.7;
+  const mid = F.cropCenter(full, fx, fy);
+  const ox = (full.width - mid.width) >> 1, oy = (full.height - mid.height) >> 1;
+  const small = F.scaleImage(full, 1280), k = full.width / small.width;
+  const passes = [
+    () => [small, {}, k, 0, 0],
+    () => [mid, {}, 1, ox, oy],
+    () => [F.enhance(mid), { binarizer: "FixedThreshold" }, 1, ox, oy],
+    () => [F.enhance(mid), {}, 1, ox, oy],
+    () => [F.enhance(mid, 3), { binarizer: "FixedThreshold" }, 1, ox, oy],
+  ];
+  // Every call tries the first two, then one of the slower ones in turn.
+  const order = [0, 1, 2 + (bcPass++ % 3)];
+  for (const i of order) {
+    const [img, opt, s, dx, dy] = passes[i]();
+    const res = await readBarcodes(img, { formats: ["EANUPC"], tryHarder: true, maxNumberOfSymbols: 1, ...opt });
+    const r = res.find((x) => x.isValid && /^\d{12,13}$/.test(x.text) && F.validUpc(x.text));
+    if (!r) continue;
+    const code = r.text.length === 13 && r.text.startsWith("0") ? r.text.slice(1) : r.text;
+    const p = r.position;
+    const xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x].map((v) => v * s + dx);
+    const ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y].map((v) => v * s + dy);
+    const x = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(...xs) - x;
+    // A 1D barcode is found along one line, so give the box the barcode's usual height.
+    const h = Math.max(y1 - y0, w * 0.45), cy = (y0 + y1) / 2;
+    return { code, pass: i, pos: p, box: { x, y: cy - h / 2, w, h } };
+  }
+  return null;
 }
 
 export function gameItem(bc) {
