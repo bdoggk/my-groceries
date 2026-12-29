@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=10";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=10";
+import * as F from "./freecore.js?v=11";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=11";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({

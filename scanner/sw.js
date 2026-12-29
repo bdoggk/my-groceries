@@ -1,5 +1,5 @@
-const C = "price-scanner-v10";
-const F = ["./", "index.html", "app.js?v=10", "core.js?v=10", "vendor/anthropic.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const C = "price-scanner-v11";
+const F = ["./", "index.html", "app.js?v=11", "core.js?v=11", "vendor/anthropic.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(C).then((c) => c.addAll(F))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== C).map((k) => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener("fetch", (e) => {
