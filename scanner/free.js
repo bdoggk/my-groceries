@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=13";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=13";
+import * as F from "./freecore.js?v=14";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=14";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({
@@ -61,7 +61,8 @@ export async function readText(canvas) {
   for (const b of data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) {
     if (!l.text || l.confidence < 30) continue;
     const bb = l.bbox;
-    lines.push({ text: l.text.trim(), box: { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0 }, h: bb.y1 - bb.y0 });
+    const words = (l.words || []).map((w) => ({ text: w.text, box: { x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 } }));
+    lines.push({ text: l.text.trim(), box: { x: bb.x0, y: bb.y0, w: bb.x1 - bb.x0, h: bb.y1 - bb.y0 }, h: bb.y1 - bb.y0, words });
   }
   return { text: data.text || "", lines };
 }
@@ -83,9 +84,16 @@ function unionBox(lines) {
   const x1 = Math.max(...lines.map((l) => l.box.x + l.box.w)), y1 = Math.max(...lines.map((l) => l.box.y + l.box.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
-function linesWith(lines, words) {
-  const ws = words.map((w) => w.toLowerCase()).filter((w) => w.length >= 3);
-  return lines.filter((l) => ws.some((w) => l.text.toLowerCase().includes(w)));
+// The words on screen that belong to this card (its name, plus its number or code), so the box
+// sits on this card even when the reader joined two cards' text into one line.
+function linesWith(lines, tokens) {
+  const ts = tokens.map((t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, "")).filter((t) => t.length >= 3);
+  const hits = [];
+  for (const l of lines) for (const w of l.words || []) {
+    const x = w.text.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (x.length >= 3 && ts.some((t) => t === x || (x.length >= 5 && (t.includes(x) || x.includes(t))) || (t.length >= 5 && F.editDistance(t, x) <= 1))) hits.push(w);
+  }
+  return hits;
 }
 
 async function tryYgo(text, lines) {
@@ -97,7 +105,7 @@ async function tryYgo(text, lines) {
   return {
     kind: "yugioh_card", name: j.name, details: `${j.set_name} ${j.set_code}`, variant: j.set_rarity || "", variant_sure: true, check_tip: "",
     condition: "raw_card", search_query: `${j.name} ${j.set_code} ${j.set_rarity || ""}`.trim(), confidence: "high",
-    box: unionBox(linesWith(lines, [...j.name.split(" "), code])) || unionBox(lines), price,
+    box: unionBox(linesWith(lines, [...j.name.split(" "), code, code.replace(/-/g, "")])) || unionBox(lines), price,
   };
 }
 
@@ -125,7 +133,7 @@ async function tryPokemon(text, lines) {
     variant: multi ? "" : price.main_label, variant_sure: !multi,
     check_tip: multi ? "Holo or reverse holo: look at whether the art or the rest of the card shines." : "",
     condition: "raw_card", search_query: `${card.name} ${card.set ? card.set.name : ""} ${card.localId}/${num.total}`, confidence: exact.length === 1 ? "high" : "medium",
-    box: unionBox(linesWith(lines, [...card.name.split(" "), num.raw])) || unionBox(lines), price,
+    box: unionBox(linesWith(lines, [...card.name.split(" "), num.raw, `${num.localId}${num.total}`])) || unionBox(lines), price,
   };
 }
 
@@ -148,7 +156,7 @@ async function tryMagic(text, lines) {
     kind: "magic_card", name: card.name, details: `${card.set_name} #${card.collector_number}`, variant: price.prices.length === 1 ? price.prices[0].label : "",
     variant_sure: !!card._exactPrint && price.prices.length === 1, check_tip: price.prices.length > 1 ? "Foil cards are shiny all over." : card._exactPrint ? "" : "The set symbol and number at the bottom tell the printing.",
     condition: "raw_card", search_query: `${card.name} ${card.set_name}`, confidence: card._exactPrint ? "high" : "medium",
-    box: unionBox(linesWith(lines, card.name.split(" "))) || unionBox(lines), price,
+    box: unionBox(linesWith(lines, [...card.name.split(" "), ...(col ? [col.set, col.number] : [])])) || unionBox(lines), price,
   };
 }
 
