@@ -1,13 +1,13 @@
-<!DOCTYPE html><meta charset="utf-8"><title>probe</title><body style="font:13px monospace;white-space:pre-wrap"><div id=o></div><script>
-const U=[
-"https://api.tcgdex.net/v2/en/cards?name=eq:Charizard&localId=4",
-"https://api.tcgdex.net/v2/en/cards/base1-4",
-"https://api.scryfall.com/cards/named?fuzzy=lightning%20bolt",
-"https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=dark%20magician",
-"https://api.upcitemdb.com/prod/trial/lookup?upc=045496870010",
-"https://api.pokemontcg.io/v2/cards?q=name:charizard%20number:4&pageSize=2",
-"https://www.pricecharting.com/search-products?q=super+mario+64&type=prices",
-"https://www.ebay.com/sch/i.html?_nkw=super+mario+64&LH_Sold=1&LH_Complete=1",
-"https://cdn.jsdelivr.net/npm/tesseract.js@5/package.json"];
-(async()=>{for(const u of U){let t;try{const r=await fetch(u);const b=await r.text();t=r.status+" OK len="+b.length+" :: "+b.slice(0,300).replace(/\s+/g," ")}catch(e){t="FAIL "+e}document.getElementById('o').textContent+="\n== "+u+"\n"+t+"\n"}document.title="done"})();
+<!DOCTYPE html><meta charset="utf-8"><title>probe</title><body style="font:12px monospace;white-space:pre-wrap"><div id=o></div><script>
+const o=(t)=>document.getElementById('o').textContent+=t+"\n";
+const j=async u=>{try{const r=await fetch(u);return await r.json()}catch(e){return {ERR:String(e)}}};
+(async()=>{
+let a=await j("https://api.tcgdex.net/v2/en/cards/base1-4"); o("TCGDEX base1-4 variants="+JSON.stringify(a.variants)+" pricing="+JSON.stringify(a.pricing));
+a=await j("https://api.tcgdex.net/v2/en/cards/swsh3-136"); o("TCGDEX swsh3-136 variants="+JSON.stringify(a.variants)+" pricing="+JSON.stringify(a.pricing).slice(0,700));
+a=await j("https://api.tcgdex.net/v2/en/cards?name=like:charizard&localId=4"); o("TCGDEX like: "+JSON.stringify(a).slice(0,300));
+a=await j("https://api.scryfall.com/cards/named?fuzzy=lightning%20bolt"); o("SCRY prices="+JSON.stringify(a.prices)+" set="+a.set+" num="+a.collector_number+" prints="+a.prints_search_uri);
+a=await j("https://api.scryfall.com/cards/m10/146"); o("SCRY m10/146 "+a.name+" "+JSON.stringify(a.prices));
+a=await j("https://db.ygoprodeck.com/api/v7/cardinfo.php?name=Dark%20Magician"); const d=a.data&&a.data[0]; o("YGO prices="+JSON.stringify(d&&d.card_prices)+" sets="+JSON.stringify(d&&d.card_sets&&d.card_sets.slice(0,3)));
+a=await j("https://api.tcgdex.net/v2/en/sets/base1"); o("TCGDEX set base1 cardCount="+JSON.stringify(a.cardCount));
+document.title="done"})();
 </script>
