@@ -1,6 +1,6 @@
 // Free engine: everything runs on the phone, prices come from free databases.
-import * as F from "./freecore.js?v=7";
-import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=7";
+import * as F from "./freecore.js?v=8";
+import { readBarcodes, prepareZXingModule } from "./vendor/zxing-reader.js?v=8";
 
 const base = new URL("./vendor/", import.meta.url).href;
 prepareZXingModule({
@@ -17,8 +17,10 @@ export async function findBarcode(imageData) {
   const p = r.position;
   const xs = [p.topLeft.x, p.topRight.x, p.bottomLeft.x, p.bottomRight.x];
   const ys = [p.topLeft.y, p.topRight.y, p.bottomLeft.y, p.bottomRight.y];
-  const x = Math.min(...xs), y = Math.min(...ys);
-  return { code, pos: p, box: { x, y, w: Math.max(...xs) - x, h: Math.max(16, Math.max(...ys) - y) } };
+  const x = Math.min(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = Math.max(...xs) - x;
+  // A 1D barcode is found along one line, so give the box the barcode's usual height.
+  const h = Math.max(y1 - y0, w * 0.45), cy = (y0 + y1) / 2;
+  return { code, pos: p, box: { x, y: cy - h / 2, w, h } };
 }
 
 export function gameItem(bc) {
