@@ -1,5 +1,5 @@
 import Anthropic from "./vendor/anthropic.js";
-import * as C from "./core.js?v=8";
+import * as C from "./core.js?v=9";
 
 const DEMO = new URLSearchParams(location.search).get("demo"); // "1" = sample data, "free" = test image with the free engine
 const LS = "price-scanner-v1";
@@ -152,7 +152,7 @@ function sheetOpen() { return !!document.querySelector(".sheet:not([hidden])"); 
 
 const useClaude = () => (DEMO ? DEMO !== "free" : S.mode === "claude" && !!S.key);
 let freeMod = null;
-function free() { if (!freeMod) freeMod = import("./free.js?v=8"); return freeMod; }
+function free() { if (!freeMod) freeMod = import("./free.js?v=9"); return freeMod; }
 const bcCanvas = document.createElement("canvas");
 let bcBusy = false, lastBc = 0;
 
@@ -497,7 +497,7 @@ function freeDemoStream() {
   c.width = 1280; c.height = 720;
   const g = c.getContext("2d");
   const img = new Image();
-  img.src = "./test-scene.png";
+  img.src = new URLSearchParams(location.search).get("scene") === "2" ? "./test-scene2.png" : "./test-scene.png";
   const draw = () => { g.fillStyle = "#777"; g.fillRect(0, 0, 1280, 720); if (img.complete && img.naturalWidth) g.drawImage(img, 0, 0, 1280, 720); };
   draw(); setInterval(draw, 200);
   return c.captureStream(10);
